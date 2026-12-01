@@ -12,6 +12,8 @@
 #include <fstream>
 #include <mutex>
 #include <new>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 #if defined(_WIN32)
@@ -110,11 +112,85 @@ XrPosef headPoseFromFrame(const MadeiraTrackingFrame &frame) {
     return pose;
 }
 
+std::string actionBindingString(InstanceState *instance, XrAction action, XrPath subactionPath) {
+    const auto found = instance->actionBindings.find(action);
+    if (found == instance->actionBindings.end()) return {};
+    for (XrPath path : found->second) {
+        const auto text = instance->pathToString.find(path);
+        if (text == instance->pathToString.end()) continue;
+        if (subactionPath == XR_NULL_PATH) return text->second;
+        const auto subaction = instance->pathToString.find(subactionPath);
+        if (subaction != instance->pathToString.end() &&
+            text->second.find(subaction->second) == 0) return text->second;
+    }
+    return {};
+}
+
+bool readControllerForPath(const MadeiraTrackingFrame &frame, const std::string &path,
+                           uint32_t *buttons, float *trigger, float *squeeze,
+                           XrVector2f *stick) {
+    const bool left = path.find("/user/hand/left") != std::string::npos;
+    const bool right = path.find("/user/hand/right") != std::string::npos;
+    if (!left && !right) return false;
+    if (left) {
+        if (buttons) *buttons = frame.leftButtons;
+        if (trigger) *trigger = frame.leftTrigger;
+        if (squeeze) *squeeze = frame.leftSqueeze;
+        if (stick) *stick = {frame.leftThumbX, frame.leftThumbY};
+    } else {
+        if (buttons) *buttons = frame.rightButtons;
+        if (trigger) *trigger = frame.rightTrigger;
+        if (squeeze) *squeeze = frame.rightSqueeze;
+        if (stick) *stick = {frame.rightThumbX, frame.rightThumbY};
+    }
+    return true;
+}
+
+bool buttonForPath(const MadeiraTrackingFrame &frame, const std::string &path, bool *pressed) {
+    uint32_t buttons = 0;
+    float trigger = 0, squeeze = 0;
+    if (!readControllerForPath(frame, path, &buttons, &trigger, &squeeze, nullptr)) return false;
+    if (path.find("/trigger/click") != std::string::npos) *pressed = trigger >= 0.5f;
+    else if (path.find("/squeeze/click") != std::string::npos) *pressed = squeeze >= 0.5f;
+    else if (path.find("/menu/click") != std::string::npos) *pressed = (buttons & (1u << 2)) != 0;
+    else if (path.find("/thumbstick/click") != std::string::npos) *pressed = (buttons & (1u << 3)) != 0;
+    else if (path.find("/a/click") != std::string::npos || path.find("/x/click") != std::string::npos)
+        *pressed = (buttons & (1u << 0)) != 0;
+    else if (path.find("/b/click") != std::string::npos || path.find("/y/click") != std::string::npos)
+        *pressed = (buttons & (1u << 1)) != 0;
+    else if (path.find("/system/click") != std::string::npos) *pressed = (buttons & (1u << 5)) != 0;
+    else return false;
+    return true;
+}
+
+struct ActionSetState;
+struct ActionState;
+
 struct InstanceState {
     bool headlessEnabled = false;
     uint32_t sessionCount = 0;
+    XrPath nextPath = 1;
+    XrPath currentInteractionProfile = XR_NULL_PATH;
     std::mutex mutex;
     std::deque<XrEventDataSessionStateChanged> events;
+    std::unordered_map<std::string, XrPath> stringToPath;
+    std::unordered_map<XrPath, std::string> pathToString;
+    std::unordered_map<XrAction, std::vector<XrPath>> actionBindings;
+};
+
+struct ActionSetState {
+    InstanceState *instance = nullptr;
+    XrActionSet handle = XR_NULL_HANDLE;
+    std::string name;
+    std::vector<ActionState *> actions;
+};
+
+struct ActionState {
+    ActionSetState *set = nullptr;
+    XrAction handle = XR_NULL_HANDLE;
+    XrActionType type = XR_ACTION_TYPE_BOOLEAN_INPUT;
+    std::string name;
+    std::vector<XrPath> subactionPaths;
 };
 
 struct SessionState {
@@ -124,12 +200,16 @@ struct SessionState {
     bool frameWaited = false;
     bool frameBegun = false;
     XrTime predictedDisplayTime = 0;
+    XrTime lastSyncTime = 0;
+    std::vector<ActionSetState *> actionSets;
 };
 
 struct SpaceState {
     SessionState *session = nullptr;
     XrReferenceSpaceType type = XR_REFERENCE_SPACE_TYPE_LOCAL;
     XrPosef poseInReferenceSpace{{0, 0, 0, 1}, {0, 0, 0}};
+    ActionState *action = nullptr;
+    XrPath subactionPath = XR_NULL_PATH;
 };
 
 InstanceState *instanceState(XrInstance handle) {
