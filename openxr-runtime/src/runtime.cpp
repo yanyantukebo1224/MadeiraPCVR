@@ -672,6 +672,9 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSwapchain(
     if (!state) return XR_ERROR_OUT_OF_MEMORY;
     state->session = owner;
     state->handle = reinterpret_cast<XrSwapchain>(state);
+    state->arraySize = info->arraySize;
+    state->width = info->width;
+    state->height = info->height;
     constexpr uint32_t imageCount = 3;
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = info->width;
@@ -712,6 +715,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSwapchain(
         state->completionQueries.push_back(query);
         state->imageStates.push_back(0);
         state->hasCompletionQueries.push_back(false);
+        state->nativeTextureHandles.push_back(nativeMetalTextureHandle(texture));
     }
     owner->swapchains.push_back(state);
     *swapchain = state->handle;
@@ -811,6 +815,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrReleaseSwapchainImage(
     state->session->d3d11Context->End(state->completionQueries[index]);
     state->hasCompletionQueries[index] = true;
     state->imageStates[index] = 0;
+    state->lastReleasedImage = index;
     state->acquiredOrder.pop_front();
     return XR_SUCCESS;
 }
@@ -923,7 +928,81 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(
     auto *state = sessionState(session);
     if (!state->running) return XR_ERROR_SESSION_NOT_RUNNING;
     if (!state->frameBegun) return XR_ERROR_CALL_ORDER_INVALID;
-    if (endInfo->layerCount != 0) return XR_ERROR_LAYER_INVALID;
+    if (endInfo->layerCount > 1 || (endInfo->layerCount && !endInfo->layers))
+        return XR_ERROR_LAYER_INVALID;
+#if defined(_WIN32)
+    MadeiraCompositorFrame frame{};
+    frame.magic = kCompositorMagic;
+    frame.version = 1;
+    frame.sequence = static_cast<uint32_t>(state->predictedDisplayTime / kFramePeriod);
+    frame.flags = 0;
+    frame.displayTime = endInfo->displayTime;
+    frame.blendMode = static_cast<uint32_t>(endInfo->environmentBlendMode);
+    frame.viewCount = 0;
+
+    if (endInfo->layerCount == 1) {
+        if (endInfo->environmentBlendMode != XR_ENVIRONMENT_BLEND_MODE_OPAQUE)
+            return XR_ERROR_ENVIRONMENT_BLEND_MODE_UNSUPPORTED;
+        const XrCompositionLayerBaseHeader *base = endInfo->layers[0];
+        if (!base || base->type != XR_TYPE_COMPOSITION_LAYER_PROJECTION)
+            return XR_ERROR_LAYER_INVALID;
+        const auto *projection =
+            reinterpret_cast<const XrCompositionLayerProjection *>(base);
+        auto *layerSpace = spaceState(projection->space);
+        if (!layerSpace || layerSpace->session != state || projection->viewCount != 2 ||
+            !projection->views)
+            return XR_ERROR_LAYER_INVALID;
+
+        for (uint32_t eye = 0; eye < 2; ++eye) {
+            const XrCompositionLayerProjectionView &view = projection->views[eye];
+            if (view.type != XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW)
+                return XR_ERROR_LAYER_INVALID;
+            auto *swapchain = reinterpret_cast<SwapchainState *>(view.subImage.swapchain);
+            if (!swapchain || swapchain->session != state ||
+                std::find(state->swapchains.begin(), state->swapchains.end(), swapchain) ==
+                    state->swapchains.end() ||
+                swapchain->lastReleasedImage == UINT32_MAX ||
+                swapchain->lastReleasedImage >= swapchain->nativeTextureHandles.size() ||
+                view.subImage.imageArrayIndex >= swapchain->arraySize)
+                return XR_ERROR_LAYER_INVALID;
+
+            const XrRect2Di &rect = view.subImage.imageRect;
+            if (rect.offset.x < 0 || rect.offset.y < 0 ||
+                rect.extent.width <= 0 || rect.extent.height <= 0 ||
+                static_cast<uint64_t>(rect.offset.x) + rect.extent.width > swapchain->width ||
+                static_cast<uint64_t>(rect.offset.y) + rect.extent.height > swapchain->height)
+                return XR_ERROR_SWAPCHAIN_RECT_INVALID;
+
+            const uintptr_t textureHandle =
+                swapchain->nativeTextureHandles[swapchain->lastReleasedImage];
+            if (textureHandle == 0) return XR_ERROR_RUNTIME_FAILURE;
+            MadeiraEyeLayer &out = frame.eyes[eye];
+            out.textureHandle = static_cast<uint64_t>(textureHandle);
+            out.arrayIndex = view.subImage.imageArrayIndex;
+            out.rectX = rect.offset.x;
+            out.rectY = rect.offset.y;
+            out.rectWidth = rect.extent.width;
+            out.rectHeight = rect.extent.height;
+            out.orientation[0] = view.pose.orientation.x;
+            out.orientation[1] = view.pose.orientation.y;
+            out.orientation[2] = view.pose.orientation.z;
+            out.orientation[3] = view.pose.orientation.w;
+            out.position[0] = view.pose.position.x;
+            out.position[1] = view.pose.position.y;
+            out.position[2] = view.pose.position.z;
+            out.fov[0] = view.fov.angleLeft;
+            out.fov[1] = view.fov.angleRight;
+            out.fov[2] = view.fov.angleUp;
+            out.fov[3] = view.fov.angleDown;
+        }
+        frame.flags = 1;
+        frame.viewCount = 2;
+    }
+    if (!writeCompositorFrame(frame) && endInfo->layerCount != 0)
+        return XR_ERROR_RUNTIME_FAILURE;
+    for (auto *swapchain : state->swapchains)
+        swapchain->lastReleasedImage = UINT32_MAX;
+#endif
     state->frameBegun = false;
     state->frameWaited = false;
     return XR_SUCCESS;
