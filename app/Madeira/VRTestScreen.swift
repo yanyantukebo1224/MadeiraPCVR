@@ -54,36 +54,46 @@ struct VRTestScreen: View {
                             .background(.ultraThinMaterial, in: Capsule())
                             .disabled(running)
 
-                        Spacer()
+                        Spacer(minLength: 8)
 
-                        if let onLaunchProbe {
-                            Button("OpenXRテストを起動") {
-                                dismiss()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                                    onLaunchProbe()
+                        Menu {
+                            if let onLaunchProbe {
+                                Button {
+                                    dismiss()
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                                        onLaunchProbe()
+                                    }
+                                } label: {
+                                    Label("OpenXRテストを起動", systemImage: "play.fill")
                                 }
+                                .disabled(running)
                             }
+
+                            Button {
+                                VRRuntimeSession.shared.recenter()
+                            } label: {
+                                Label("正面を再設定", systemImage: "scope")
+                            }
+
+                            Button {
+                                if VRRuntimeSession.shared.isRunning {
+                                    VRRuntimeSession.shared.stop()
+                                } else {
+                                    _ = VRRuntimeSession.shared.start()
+                                }
+                            } label: {
+                                Label(
+                                    VRRuntimeSession.shared.isRunning ? "追跡停止" : "追跡再開",
+                                    systemImage: VRRuntimeSession.shared.isRunning ? "pause.circle" : "play.circle"
+                                )
+                            }
+                        } label: {
+                            Label("VR操作", systemImage: "slider.horizontal.3")
                                 .font(.system(size: 15, weight: .semibold))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 9)
-                                .background(.cyan.opacity(0.22), in: Capsule())
+                                .background(.ultraThinMaterial, in: Capsule())
                         }
-
-                        Button("正面を再設定") {
-                            VRRuntimeSession.shared.recenter()
-                        }
-                        .font(.system(size: 15, weight: .semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(.ultraThinMaterial, in: Capsule())
-
-                        Button("追跡停止") {
-                            VRRuntimeSession.shared.stop()
-                        }
-                        .font(.system(size: 15, weight: .semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(.ultraThinMaterial, in: Capsule())
                     }
                     .onChange(of: running) { _, value in
                         wineSessionActive = value
@@ -98,6 +108,8 @@ struct VRTestScreen: View {
                     VStack(spacing: 4) {
                         Text(VRRuntimeSession.shared.isTrackingAvailable ? "ARKit 6DoF: TRACKING" : "ARKit 6DoF: WAITING")
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        Text("コントローラー: \(VRRuntimeSession.shared.connectedControllerCount)台 / Tracking: \(VRRuntimeSession.shared.isRunning ? "ON" : "OFF")")
+                            .font(.system(size: 10, design: .monospaced))
                         if running {
                             Text("OpenXRゲーム実行中 — 表示画面を閉じないでください")
                                 .font(.system(size: 10, design: .monospaced))
