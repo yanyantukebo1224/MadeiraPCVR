@@ -20,13 +20,18 @@ final class VRTrackingFileBridge {
     func prepare() -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        if descriptor >= 0 { return true }
+        if descriptor >= 0 { return VRCompositorFrameBridge.shared.prepare() }
 
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("madeira-vr-tracking.bin")
         let fd = Darwin.open(url.path, O_CREAT | O_RDWR | O_CLOEXEC, S_IRUSR | S_IWUSR)
         guard fd >= 0 else { return false }
         guard ftruncate(fd, off_t(byteCount)) == 0 else {
+            Darwin.close(fd)
+            return false
+        }
+
+        guard VRCompositorFrameBridge.shared.prepare() else {
             Darwin.close(fd)
             return false
         }
