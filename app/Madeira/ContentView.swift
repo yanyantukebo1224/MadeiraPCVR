@@ -3606,8 +3606,8 @@ struct ContentView: View {
         }
         setenv("MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW", "1", 1)
         LogStore.shared.log("[steam-vr] preparing local OpenXR compositor for Steam AppID \(game.id)")
-        pendingVRSteamLaunch = { [weak self] in
-            self?.startDock(game, compactPool: compactPool, profile: profile)
+        pendingVRSteamLaunch = {
+            self.startDock(game, compactPool: compactPool, profile: profile)
         }
         showVRCompositor = true
     }
