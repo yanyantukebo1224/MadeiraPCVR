@@ -689,34 +689,14 @@ static void madeira_register_openxr_runtime(NSString *prefix)
                                                                    withString:@"\\\\"];
     NSString *valueLine = [NSString stringWithFormat:@"\"ActiveRuntime\"=\"%@\"", escapedPath];
 
-    NSMutableArray<NSString *> *output = [NSMutableArray array];
-    BOOL inSection = NO;
-    BOOL foundSection = NO;
-    BOOL wroteValue = NO;
-    for (NSString *line in [contents componentsSeparatedByString:@"\n"]) {
-        if ([line hasPrefix:@"["]) {
-            if (inSection && !wroteValue) {
-                [output addObject:valueLine];
-                wroteValue = YES;
-            }
-            inSection = [line isEqualToString:section];
-            if (inSection) foundSection = YES;
-        }
-        if (inSection && [line hasPrefix:@"\"ActiveRuntime\"="]) {
-            if (!wroteValue) [output addObject:valueLine];
-            wroteValue = YES;
-        } else {
-            [output addObject:line];
-        }
+    if ([contents containsString:valueLine]) {
+        LOG("OpenXR runtime registry entry is already current");
+        return;
     }
-    if (inSection && !wroteValue) [output addObject:valueLine];
-    if (!foundSection) {
-        [output addObject:@""];
-        [output addObject:section];
-        [output addObject:valueLine];
-    }
-
-    NSString *updated = [[output componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"];
+    /* Wine's system.reg uses #arch markers for the 32/64-bit registry views.
+     * The OpenXR loader used by the ARM64EC guest reads the 64-bit HKLM view. */
+    NSString *entry = [NSString stringWithFormat:@"\\n#arch=win64\\n%@\\n%@\\n", section, valueLine];
+    NSString *updated = [contents stringByAppendingString:entry];
     if (![updated writeToFile:registryPath atomically:YES
                      encoding:NSUTF8StringEncoding error:nil]) {
         LOG("OpenXR runtime registration failed to update system.reg");
