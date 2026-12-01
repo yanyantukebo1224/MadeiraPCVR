@@ -49,6 +49,7 @@ for token in (
     "let acknowledgementValue = UInt64(bitPattern: frame.displayTime)",
     "lastPresentedSequence",
     "inFlightSequence",
+    "runtimeRestarted",
 ):
     assert token in bridge, f"iOS compositor frame bridge missing {token}"
 
@@ -61,6 +62,7 @@ for token in (
     "cachedGameOutputTexture",
     "drawCachedGameOutput",
     "makeBlitCommandEncoder",
+    "gameFrame.runtimeRestarted",
 ):
     assert token in renderer, f"Metal compositor renderer missing {token}"
 
