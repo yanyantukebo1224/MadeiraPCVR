@@ -118,7 +118,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateInstance(
         return XR_ERROR_VALIDATION_FAILURE;
     if (createInfo->enabledApiLayerCount != 0) return XR_ERROR_API_LAYER_NOT_PRESENT;
     if (createInfo->applicationInfo.apiVersion < XR_MAKE_VERSION(1, 0, 0) ||
-        XR_VERSION_MAJOR(createInfo->applicationInfo.apiVersion) != 1)
+        createInfo->applicationInfo.apiVersion > XR_MAKE_VERSION(1, 0, 34))
         return XR_ERROR_API_VERSION_UNSUPPORTED;
 
     auto *state = new (std::nothrow) InstanceState();
@@ -397,7 +397,6 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateReferenceSpace(
         createInfo->type != XR_TYPE_REFERENCE_SPACE_CREATE_INFO)
         return XR_ERROR_VALIDATION_FAILURE;
     auto *owner = sessionState(session);
-    if (!owner->running) return XR_ERROR_SESSION_NOT_RUNNING;
     if (createInfo->referenceSpaceType != XR_REFERENCE_SPACE_TYPE_VIEW &&
         createInfo->referenceSpaceType != XR_REFERENCE_SPACE_TYPE_LOCAL &&
         createInfo->referenceSpaceType != XR_REFERENCE_SPACE_TYPE_STAGE)
