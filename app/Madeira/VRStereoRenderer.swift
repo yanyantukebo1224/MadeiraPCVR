@@ -156,17 +156,35 @@ final class VRStereoRenderer {
     /// The source image can be acknowledged and reused after this pass; later
     /// display refreshes only blit the cached SBS result.
     private func drawGameFrame(to layer: CAMetalLayer, frame: VRCompositorFrame) {
-        guard frame.eyes.count == 2,
-              let drawable = layer.nextDrawable(),
-              let command = queue.makeCommandBuffer(),
-              let sharedEvent = resolveSharedEvent(frame.sharedEventHandle),
-              let left = resolveGameTexture(frame.eyes[0]),
-              let right = resolveGameTexture(frame.eyes[1]),
-              let output = cachedGameOutputTexture(matching: drawable.texture) else { return }
+        guard frame.eyes.count == 2 else {
+            acknowledgeDroppedFrame(frame, reason: "projection did not contain two eyes")
+            return
+        }
+        guard let drawable = layer.nextDrawable() else {
+            acknowledgeDroppedFrame(frame, reason: "CAMetalLayer returned no drawable")
+            return
+        }
+        guard let command = queue.makeCommandBuffer() else {
+            NSLog("Madeira VR: unable to allocate a Metal command buffer for OpenXR frame %llu", frame.sequence)
+            return
+        }
+        guard let sharedEvent = resolveSharedEvent(frame.sharedEventHandle) else {
+            acknowledgeDroppedFrame(frame, reason: "DXMT shared-event import failed")
+            return
+        }
+        guard let left = resolveGameTexture(frame.eyes[0]),
+              let right = resolveGameTexture(frame.eyes[1]) else {
+            acknowledgeDroppedFrame(frame, reason: "DXMT eye-texture import failed")
+            return
+        }
+        guard let output = cachedGameOutputTexture(matching: drawable.texture) else {
+            acknowledgeDroppedFrame(frame, reason: "could not allocate compositor output texture")
+            return
+        }
 
         command.encodeWaitForEvent(sharedEvent, value: frame.sharedEventValue)
 
-        let activeHandles = Set(frame.eyes.map(\.textureHandle))
+        let activeHandles = Set(frame.eyes.map(\\.textureHandle))
         gameTextureCache = gameTextureCache.filter { activeHandles.contains($0.key) }
         gameTextureViewCache = gameTextureViewCache.filter { key, _ in
             activeHandles.contains { key.hasPrefix(String($0) + ":") }
@@ -177,14 +195,20 @@ final class VRStereoRenderer {
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].storeAction = .store
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
-        guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
+        guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else {
+            acknowledgeDroppedFrame(frame, reason: "could not create stereo render encoder")
+            return
+        }
         encoder.setRenderPipelineState(compositePipeline)
         encoder.setFragmentSamplerState(sampler, index: 0)
         compositeGameEye(frame.eyes[0], texture: left, eye: 0, encoder: encoder)
         compositeGameEye(frame.eyes[1], texture: right, eye: 1, encoder: encoder)
         encoder.endEncoding()
 
-        guard let blit = command.makeBlitCommandEncoder() else { return }
+        guard let blit = command.makeBlitCommandEncoder() else {
+            acknowledgeDroppedFrame(frame, reason: "could not create drawable blit encoder")
+            return
+        }
         blit.copy(
             from: output,
             sourceSlice: 0,
@@ -198,9 +222,29 @@ final class VRStereoRenderer {
         )
         blit.endEncoding()
         guard VRCompositorFrameBridge.shared.encodeAcknowledgement(for: frame, on: command) else {
+            NSLog("Madeira VR: could not queue presentation ACK for OpenXR frame %llu", frame.sequence)
             return
         }
         command.present(drawable)
+        command.commit()
+    }
+
+    /// If a source cannot be imported or the presentation surface is temporarily
+    /// unavailable, release the OpenXR producer's single-slot mailbox without
+    /// reading its swapchain texture. This is a safe dropped frame, not a fake
+    /// presentation: no source GPU work is pending, so the ACK may be signalled
+    /// immediately on the app's Metal queue.
+    private func acknowledgeDroppedFrame(_ frame: VRCompositorFrame, reason: String) {
+        guard let command = queue.makeCommandBuffer(),
+              VRCompositorFrameBridge.shared.encodeDroppedFrameAcknowledgement(
+                for: frame,
+                on: command
+              ) else {
+            NSLog("Madeira VR: dropped OpenXR frame %llu but could not ACK it (%@)",
+                  frame.sequence, reason)
+            return
+        }
+        NSLog("Madeira VR: dropped OpenXR frame %llu (%@)", frame.sequence, reason)
         command.commit()
     }
 
