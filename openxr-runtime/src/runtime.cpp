@@ -496,7 +496,7 @@ XrResult enumerateInstanceExtensions(
 extern "C" {
 
 #if defined(MADEIRA_OPENXR_TESTING)
-MADEIRA_EXPORT uint32_t MadeiraOpenXRTestGetAckWaitCount() {
+__declspec(dllexport) uint32_t MadeiraOpenXRTestGetAckWaitCount() {
     return gTestCompositorAckWaitCount.load();
 }
 #endif
