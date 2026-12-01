@@ -34,10 +34,10 @@ int main() {
         return 1;
     }
 
+    auto gipa = runtime.getInstanceProcAddr;
     auto enumerateExtensions = load<PFN_xrEnumerateInstanceExtensionProperties>(
-        runtime.getInstanceProcAddr, XR_NULL_HANDLE, "xrEnumerateInstanceExtensionProperties");
-    auto createInstance = load<PFN_xrCreateInstance>(
-        runtime.getInstanceProcAddr, XR_NULL_HANDLE, "xrCreateInstance");
+        gipa, XR_NULL_HANDLE, "xrEnumerateInstanceExtensionProperties");
+    auto createInstance = load<PFN_xrCreateInstance>(gipa, XR_NULL_HANDLE, "xrCreateInstance");
     if (!enumerateExtensions || !createInstance) return 2;
 
     uint32_t extensionCount = 0;
@@ -55,25 +55,92 @@ int main() {
     XrInstance instance = XR_NULL_HANDLE;
     if (XR_FAILED(createInstance(&createInfo, &instance)) || !instance) return 4;
 
-    auto getSystem = load<PFN_xrGetSystem>(runtime.getInstanceProcAddr, instance, "xrGetSystem");
-    auto createSession = load<PFN_xrCreateSession>(runtime.getInstanceProcAddr, instance, "xrCreateSession");
-    auto destroyInstance = load<PFN_xrDestroyInstance>(runtime.getInstanceProcAddr, instance, "xrDestroyInstance");
-    if (!getSystem || !createSession || !destroyInstance) return 5;
+    auto getSystem = load<PFN_xrGetSystem>(gipa, instance, "xrGetSystem");
+    auto createSession = load<PFN_xrCreateSession>(gipa, instance, "xrCreateSession");
+    auto destroyInstance = load<PFN_xrDestroyInstance>(gipa, instance, "xrDestroyInstance");
+    auto stringToPath = load<PFN_xrStringToPath>(gipa, instance, "xrStringToPath");
+    auto createActionSet = load<PFN_xrCreateActionSet>(gipa, instance, "xrCreateActionSet");
+    auto createAction = load<PFN_xrCreateAction>(gipa, instance, "xrCreateAction");
+    auto suggestBindings = load<PFN_xrSuggestInteractionProfileBindings>(
+        gipa, instance, "xrSuggestInteractionProfileBindings");
+    if (!getSystem || !createSession || !destroyInstance || !stringToPath ||
+        !createActionSet || !createAction || !suggestBindings) return 5;
+
+    XrPath profilePath = XR_NULL_PATH;
+    XrPath leftHandPath = XR_NULL_PATH;
+    XrPath leftButtonPath = XR_NULL_PATH;
+    if (XR_FAILED(stringToPath(instance, "/interaction_profiles/oculus/touch_controller", &profilePath)) ||
+        XR_FAILED(stringToPath(instance, "/user/hand/left", &leftHandPath)) ||
+        XR_FAILED(stringToPath(instance, "/user/hand/left/input/a/click", &leftButtonPath))) return 6;
+
+    XrActionSetCreateInfo setInfo{XR_TYPE_ACTION_SET_CREATE_INFO};
+    std::strncpy(setInfo.actionSetName, "gameplay", XR_MAX_ACTION_SET_NAME_SIZE - 1);
+    std::strncpy(setInfo.localizedActionSetName, "Gameplay", XR_MAX_LOCALIZED_ACTION_SET_NAME_SIZE - 1);
+    XrActionSet actionSet = XR_NULL_HANDLE;
+    if (XR_FAILED(createActionSet(instance, &setInfo, &actionSet))) return 7;
+
+    XrActionCreateInfo actionInfo{XR_TYPE_ACTION_CREATE_INFO};
+    std::strncpy(actionInfo.actionName, "primary_click", XR_MAX_ACTION_NAME_SIZE - 1);
+    std::strncpy(actionInfo.localizedActionName, "Primary", XR_MAX_LOCALIZED_ACTION_NAME_SIZE - 1);
+    actionInfo.actionType = XR_ACTION_TYPE_BOOLEAN_INPUT;
+    actionInfo.countSubactionPaths = 1;
+    actionInfo.subactionPaths = &leftHandPath;
+    XrAction primaryAction = XR_NULL_HANDLE;
+    if (XR_FAILED(createAction(actionSet, &actionInfo, &primaryAction))) return 8;
+
+    XrActionSuggestedBinding suggestedBinding{primaryAction, leftButtonPath};
+    XrInteractionProfileSuggestedBinding suggested{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
+    suggested.interactionProfile = profilePath;
+    suggested.countSuggestedBindings = 1;
+    suggested.suggestedBindings = &suggestedBinding;
+    if (XR_FAILED(suggestBindings(instance, &suggested))) return 9;
 
     XrSystemGetInfo systemInfo{XR_TYPE_SYSTEM_GET_INFO};
     systemInfo.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
     XrSystemId systemId = XR_NULL_SYSTEM_ID;
-    if (XR_FAILED(getSystem(instance, &systemInfo, &systemId)) || systemId == XR_NULL_SYSTEM_ID) return 6;
+    if (XR_FAILED(getSystem(instance, &systemInfo, &systemId)) || systemId == XR_NULL_SYSTEM_ID) return 10;
 
     XrSessionCreateInfo sessionInfo{XR_TYPE_SESSION_CREATE_INFO};
     sessionInfo.systemId = systemId;
     XrSession session = XR_NULL_HANDLE;
-    if (XR_FAILED(createSession(instance, &sessionInfo, &session)) || !session) return 7;
+    if (XR_FAILED(createSession(instance, &sessionInfo, &session)) || !session) return 11;
 
-    auto destroySession = load<PFN_xrDestroySession>(runtime.getInstanceProcAddr, instance, "xrDestroySession");
-    if (!destroySession || XR_FAILED(destroySession(session))) return 8;
-    if (XR_FAILED(destroyInstance(instance))) return 9;
+    auto destroySession = load<PFN_xrDestroySession>(gipa, instance, "xrDestroySession");
+    auto beginSession = load<PFN_xrBeginSession>(gipa, instance, "xrBeginSession");
+    auto endSession = load<PFN_xrEndSession>(gipa, instance, "xrEndSession");
+    auto attachSets = load<PFN_xrAttachSessionActionSets>(gipa, instance, "xrAttachSessionActionSets");
+    auto syncActions = load<PFN_xrSyncActions>(gipa, instance, "xrSyncActions");
+    auto getBoolean = load<PFN_xrGetActionStateBoolean>(gipa, instance, "xrGetActionStateBoolean");
+    auto destroyAction = load<PFN_xrDestroyAction>(gipa, instance, "xrDestroyAction");
+    auto destroyActionSet = load<PFN_xrDestroyActionSet>(gipa, instance, "xrDestroyActionSet");
+    if (!destroySession || !beginSession || !endSession || !attachSets ||
+        !syncActions || !getBoolean || !destroyAction || !destroyActionSet) return 12;
 
-    std::cout << "Madeira OpenXR loader/session bootstrap passed\n";
+    XrSessionActionSetsAttachInfo attachInfo{XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO};
+    attachInfo.countActionSets = 1;
+    attachInfo.actionSets = &actionSet;
+    if (XR_FAILED(attachSets(session, &attachInfo))) return 13;
+
+    XrSessionBeginInfo beginInfo{XR_TYPE_SESSION_BEGIN_INFO};
+    beginInfo.primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
+    if (XR_FAILED(beginSession(session, &beginInfo))) return 14;
+
+    XrActionsSyncInfo syncInfo{XR_TYPE_ACTIONS_SYNC_INFO};
+    if (XR_FAILED(syncActions(session, &syncInfo))) return 15;
+
+    XrActionStateGetInfo getInfo{XR_TYPE_ACTION_STATE_GET_INFO};
+    getInfo.action = primaryAction;
+    getInfo.subactionPath = leftHandPath;
+    XrActionStateBoolean buttonState{XR_TYPE_ACTION_STATE_BOOLEAN};
+    if (XR_FAILED(getBoolean(session, &getInfo, &buttonState)) || buttonState.isActive != XR_FALSE)
+        return 16; // No native tracking file is present in the host smoke test.
+
+    if (XR_FAILED(endSession(session))) return 17;
+    if (XR_FAILED(destroySession(session))) return 18;
+    if (XR_FAILED(destroyAction(primaryAction))) return 19;
+    if (XR_FAILED(destroyActionSet(actionSet))) return 20;
+    if (XR_FAILED(destroyInstance(instance))) return 21;
+
+    std::cout << "Madeira OpenXR loader, headless session and action bootstrap passed\n";
     return 0;
 }
