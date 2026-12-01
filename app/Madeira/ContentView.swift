@@ -1284,6 +1284,7 @@ struct ContentView: View {
         return false
     }
     @State private var devSheet: SettingsSheet?
+    @State private var showVRCompositor = false
     @StateObject private var logStore = LogStore.shared
     @StateObject private var jitCoordinator = JITCoordinator.shared
     @State private var jitStatus: JITStatus = .unknown
@@ -2171,6 +2172,12 @@ struct ContentView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(.blue)
 
+                Button("OpenXR D3D11 stereo probe") {
+                    launchOpenXRProbe()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.cyan)
+
                 Button("Clear Log") {
                     logStore.clear()
                 }
@@ -2186,6 +2193,9 @@ struct ContentView: View {
                 .tint(.indigo)
             }
             .padding()
+            .sheet(isPresented: $showVRCompositor) {
+                VRTestScreen()
+            }
         }
         .alert("Restart Madeira", isPresented: $showFrontendRestart) {
             Button("OK", role: .cancel) {}
@@ -2212,6 +2222,40 @@ struct ContentView: View {
         // WineProcessBridge has the program baked in for now — to flip it
         // requires a signature change. For this iteration we rely on the
         // build's WineProcessBridge.m pointing at triangle.exe.
+        runWineFullSequence()
+    }
+
+    private func launchOpenXRProbe() {
+        guard wine_process_is_running() == 0 else {
+            logStore.log("OpenXR probe cannot start while another Wine process is running.", level: .error)
+            return
+        }
+        let source = Bundle.main.bundleURL
+            .appendingPathComponent("arm64ec-windows")
+            .appendingPathComponent("MadeiraOpenXRProbe.exe")
+        guard FileManager.default.fileExists(atPath: source.path) else {
+            logStore.log("OpenXR probe executable is missing from the app bundle: \\(source.path)", level: .error)
+            return
+        }
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let prefix = documents.appendingPathComponent("wine", isDirectory: true)
+        let system32 = prefix.appendingPathComponent("drive_c/windows/system32", isDirectory: true)
+        let destination = system32.appendingPathComponent("MadeiraOpenXRProbe.exe")
+        do {
+            try FileManager.default.createDirectory(at: system32, withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: destination.path) {
+                try FileManager.default.removeItem(at: destination)
+            }
+            try FileManager.default.copyItem(at: source, to: destination)
+        } catch {
+            logStore.log("Could not install the OpenXR probe into the Wine prefix: \\(error.localizedDescription)", level: .error)
+            return
+        }
+        setenv("MADEIRA_EXE", "C:\\windows\\system32\\MadeiraOpenXRProbe.exe", 1)
+        unsetenv("MADEIRA_ARGS")
+        unsetenv("MADEIRA_DESKTOP")
+        logStore.log("Starting the local OpenXR D3D11 stereo probe; keep the compositor screen open.", level: .success)
+        showVRCompositor = true
         runWineFullSequence()
     }
 
