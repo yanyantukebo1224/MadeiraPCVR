@@ -101,6 +101,13 @@ final class VRStereoRenderer {
 
     func draw(to layer: CAMetalLayer, frame: VRRuntimeFrame?, gameFrame: VRCompositorFrame? = nil) {
         if let gameFrame {
+            if gameFrame.runtimeRestarted {
+                cachedGameOutput = nil
+                gameTextureCache.removeAll()
+                gameTextureViewCache.removeAll()
+                gameSharedEventHandle = 0
+                gameSharedEvent = nil
+            }
             if gameFrame.isActive {
                 drawGameFrame(to: layer, frame: gameFrame)
                 return
