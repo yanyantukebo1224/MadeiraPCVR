@@ -120,5 +120,7 @@ for token in ("held[3]", "XR_ERROR_CALL_ORDER_INVALID", "XR_TYPE_FRAME_WAIT_INFO
     assert token in smoke, f"Windows D3D11 smoke test missing {token}"
 assert "openxr_loader.dll" in (ROOT / "build/openxr-runtime/build.sh").read_text()
 assert "openxr_loader.dll" in (ROOT / "tools/build/runtime-components.json").read_text()
+assert "MadeiraOpenXRProbe.exe" in (ROOT / "build/openxr-runtime/build.sh").read_text()
+assert "MadeiraOpenXRProbe.exe" in (ROOT / "tools/build/runtime-components.json").read_text()
 assert "add_subdirectory" in (ROOT / "openxr-runtime/CMakeLists.txt").read_text()
 print("Native OpenXR Metal compositor bridge checks passed.")
