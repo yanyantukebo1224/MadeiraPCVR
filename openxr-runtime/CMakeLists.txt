@@ -48,6 +48,11 @@ endif()
 configure_file(runtime_manifest.json runtime_manifest.json COPYONLY)
 
 include(CTest)
+if(BUILD_TESTING AND WIN32)
+    # Test-only fake Metal handles let the Windows smoke test exercise the
+    # real OpenXR projection packet and ACK path without an Apple GPU.
+    target_compile_definitions(MadeiraOpenXRRuntime PRIVATE MADEIRA_OPENXR_TESTING=1)
+endif()
 if(BUILD_TESTING)
     add_executable(MadeiraOpenXRRuntimeSmoke tests/runtime_smoke.cpp)
     target_include_directories(MadeiraOpenXRRuntimeSmoke PRIVATE
