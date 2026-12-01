@@ -40,6 +40,8 @@ jobs:
         run: python3 tests/host/check-control-presets.py
       - name: Check native iPhone VR runtime wiring
         run: python3 tests/host/check-vr-runtime-integration.py
+      - name: Check native stereo VR diagnostic wiring
+        run: python3 tests/host/check-vr-stereo-integration.py
       - name: Check Steam connection recovery
         if: hashFiles('tests/host/check-steam-cm-transport.py') != ''
         run: python3 tests/host/check-steam-cm-transport.py
