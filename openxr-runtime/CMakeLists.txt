@@ -13,6 +13,20 @@ if(NOT openxr_sdk_POPULATED)
     FetchContent_Populate(openxr_sdk)
 endif()
 
+if(WIN32)
+    set(BUILD_LOADER ON CACHE BOOL "Build the OpenXR loader" FORCE)
+    set(DYNAMIC_LOADER ON CACHE BOOL "Build the OpenXR loader as a DLL" FORCE)
+    set(BUILD_API_LAYERS OFF CACHE BOOL "Disable unused OpenXR API layers" FORCE)
+    set(BUILD_TESTS OFF CACHE BOOL "Disable upstream OpenXR loader tests" FORCE)
+    set(BUILD_CONFORMANCE_TESTS OFF CACHE BOOL "Disable the upstream conformance suite" FORCE)
+    set(BUILD_SDK_TESTS OFF CACHE BOOL "Disable upstream SDK samples" FORCE)
+    add_subdirectory("${openxr_sdk_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/openxr-sdk" EXCLUDE_FROM_ALL)
+    set_target_properties(openxr_loader PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    )
+endif()
+
 add_library(MadeiraOpenXRRuntime SHARED src/runtime.cpp)
 target_include_directories(MadeiraOpenXRRuntime PRIVATE
     "${openxr_sdk_SOURCE_DIR}/include"
