@@ -214,5 +214,23 @@
       "gl/libvulkan_kosmickrisp.dylib",
       "licenses/KosmicKrisp-Mesa-license.rst"
     ]
+  },
+  "openxr-runtime": {
+    "pins": [],
+    "inputs": [
+      "tools/build/runtime-components.json",
+      "openxr-runtime/**",
+      "build/openxr-runtime/**",
+      "tools/build/setup-llvm-mingw.sh",
+      "tools/build/build-runtime-component.sh"
+    ],
+    "outputs": [
+      "arm64ec-windows/MadeiraOpenXRRuntime.dll",
+      "arm64ec-windows/MadeiraOpenXRRuntime.json"
+    ],
+    "required": [
+      "arm64ec-windows/MadeiraOpenXRRuntime.dll",
+      "arm64ec-windows/MadeiraOpenXRRuntime.json"
+    ]
   }
 }
