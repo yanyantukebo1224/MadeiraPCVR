@@ -306,6 +306,7 @@ using MadeiraWaitForCompositorAck = BOOL (WINAPI *)(uint64_t, uint64_t, uint64_t
 
 #if defined(MADEIRA_OPENXR_TESTING)
 std::atomic<uint32_t> gTestCompositorAckWaitCount{0};
+std::atomic<uint64_t> gTestCompositorAckWaitValue{0};
 #endif
 
 bool testCompositorEnabled() {
@@ -365,6 +366,7 @@ BOOL waitForCompositorAck(uint64_t eventHandle, uint64_t value, uint64_t timeout
 #if defined(MADEIRA_OPENXR_TESTING)
     if (testCompositorEnabled()) {
         ++gTestCompositorAckWaitCount;
+        gTestCompositorAckWaitValue.store(value);
         return eventHandle == 1 && value != 0 ? TRUE : FALSE;
     }
 #endif
@@ -498,6 +500,9 @@ extern "C" {
 #if defined(MADEIRA_OPENXR_TESTING)
 __declspec(dllexport) uint32_t MadeiraOpenXRTestGetAckWaitCount() {
     return gTestCompositorAckWaitCount.load();
+}
+__declspec(dllexport) uint64_t MadeiraOpenXRTestGetAckWaitValue() {
+    return gTestCompositorAckWaitValue.load();
 }
 #endif
 
