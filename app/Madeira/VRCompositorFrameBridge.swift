@@ -15,6 +15,8 @@ struct VRCompositorEyeFrame {
 struct VRCompositorFrame {
     let sequence: UInt32
     let displayTime: Int64
+    let sharedEventHandle: UInt64
+    let sharedEventValue: UInt64
     let eyes: [VRCompositorEyeFrame]
 }
 
@@ -24,9 +26,10 @@ struct VRCompositorFrame {
 final class VRCompositorFrameBridge {
     static let shared = VRCompositorFrameBridge()
 
-    private static let byteCount = 180
+    private static let byteCount = 196
     private let lock = NSLock()
     private var descriptor: Int32 = -1
+    private var acknowledgementEvent: MTLSharedEvent?
 
     private init() {}
 
@@ -45,7 +48,17 @@ final class VRCompositorFrameBridge {
             return false
         }
 
+        guard let device = MTLCreateSystemDefaultDevice(),
+              let acknowledgementEvent = device.makeSharedEvent() else {
+            Darwin.close(fd)
+            return false
+        }
+        acknowledgementEvent.label = "Madeira OpenXR compositor acknowledgement"
+        self.acknowledgementEvent = acknowledgementEvent
         descriptor = fd
+        let eventObject = acknowledgementEvent as AnyObject
+        let eventHandle = UInt64(UInt(bitPattern: Unmanaged.passUnretained(eventObject).toOpaque()))
+        _ = setenv("MADEIRA_VR_COMPOSITOR_ACK_EVENT", String(eventHandle), 1)
         _ = setenv("MADEIRA_VR_COMPOSITOR_FILE", "V:\\madeira-vr-compositor.bin", 1)
         _ = setenv("MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW", "1", 1)
         return true
@@ -76,16 +89,17 @@ final class VRCompositorFrameBridge {
         guard afterRead == MemoryLayout<UInt32>.size,
               sequenceBefore == sequenceAfter,
               sequenceAfter == Self.u32(bytes, 8),
-              sequenceAfter == Self.u32(bytes, 176),
+              sequenceAfter == Self.u32(bytes, 192),
               Self.u32(bytes, 0) == 0x4D565246,
               Self.u32(bytes, 4) == 1,
               Self.u32(bytes, 12) == 1,
-              Self.u32(bytes, 28) == 2 else { return nil }
+              Self.u32(bytes, 28) == 2,
+              Self.u64(bytes, 32) != 0 else { return nil }
 
         var eyes: [VRCompositorEyeFrame] = []
         eyes.reserveCapacity(2)
         for index in 0..<2 {
-            let base = 32 + index * 72
+            let base = 48 + index * 72
             let rect = SIMD4<Int32>(
                 Int32(bitPattern: Self.u32(bytes, base + 12)),
                 Int32(bitPattern: Self.u32(bytes, base + 16)),
@@ -123,7 +137,17 @@ final class VRCompositorFrameBridge {
         return VRCompositorFrame(
             sequence: sequenceAfter,
             displayTime: Int64(bitPattern: Self.u64(bytes, 16)),
+            sharedEventHandle: Self.u64(bytes, 32),
+            sharedEventValue: Self.u64(bytes, 40),
             eyes: eyes
+        )
+    }
+
+    func encodeAcknowledgement(for frame: VRCompositorFrame, on command: MTLCommandBuffer) {
+        guard let acknowledgementEvent else { return }
+        command.encodeSignalEvent(
+            acknowledgementEvent,
+            value: UInt64(bitPattern: frame.displayTime)
         )
     }
 
