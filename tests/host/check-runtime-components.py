@@ -74,6 +74,7 @@ class RuntimeTests(unittest.TestCase):
         self.write('tools/check-wine-media-dlls.py', (ROOT / 'tools/check-wine-media-dlls.py').read_bytes())
         self.write('build/madeira-dock/build.sh', b'dock recipe')
         self.write('build/windows-runtime/build.sh', b'windows recipe')
+        self.write('build/openxr-runtime/build.sh', b'openxr runtime recipe')
         self.write('build/moltenvk-ios/build.sh', b'moltenvk recipe')
         self.write('build/mesa-ios/build.sh', b'zink recipe')
         self.write('build/mesa-d3d12/build.sh', b'mesa d3d12 recipe')
@@ -368,7 +369,8 @@ exit 86
                    ('build/mesa-ios/build.sh', {'zink'}),
                    ('build/mesa-d3d12/build.sh', {'mesa-d3d12'}),
                    ('build/dxvk/build.sh', {'vulkan-pe'}),
-                   ('build/mesa-ios/build-kosmickrisp.sh', {'kosmickrisp'})]
+                   ('build/mesa-ios/build-kosmickrisp.sh', {'kosmickrisp'}),
+                   ('build/openxr-runtime/build.sh', {'openxr-runtime'})]
         keys = {n: runtime.input_key(n, self.sdk) for n in runtime.CONTRACT}
         contents = {p: (self.root / p).read_bytes() for p, _ in recipes}
         for selected in product([False, True], repeat=len(recipes)):
