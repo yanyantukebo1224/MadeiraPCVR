@@ -1,0 +1,42 @@
+cmake_minimum_required(VERSION 3.24)
+project(MadeiraOpenXRRuntime LANGUAGES CXX)
+
+include(FetchContent)
+FetchContent_Declare(
+    openxr_sdk
+    GIT_REPOSITORY https://github.com/KhronosGroup/OpenXR-SDK.git
+    GIT_TAG release-1.1.65
+    GIT_SHALLOW TRUE
+)
+FetchContent_GetProperties(openxr_sdk)
+if(NOT openxr_sdk_POPULATED)
+    FetchContent_Populate(openxr_sdk)
+endif()
+
+add_library(MadeiraOpenXRRuntime SHARED src/runtime.cpp)
+target_include_directories(MadeiraOpenXRRuntime PRIVATE
+    "${openxr_sdk_SOURCE_DIR}/include"
+)
+target_compile_features(MadeiraOpenXRRuntime PRIVATE cxx_std_17)
+set_target_properties(MadeiraOpenXRRuntime PROPERTIES
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN YES
+    OUTPUT_NAME MadeiraOpenXRRuntime
+)
+
+if(WIN32)
+    set_target_properties(MadeiraOpenXRRuntime PROPERTIES PREFIX "")
+endif()
+
+configure_file(runtime_manifest.json runtime_manifest.json COPYONLY)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(MadeiraOpenXRRuntimeSmoke tests/runtime_smoke.cpp)
+    target_include_directories(MadeiraOpenXRRuntimeSmoke PRIVATE
+        "${openxr_sdk_SOURCE_DIR}/include"
+    )
+    target_compile_features(MadeiraOpenXRRuntimeSmoke PRIVATE cxx_std_17)
+    target_link_libraries(MadeiraOpenXRRuntimeSmoke PRIVATE MadeiraOpenXRRuntime)
+    add_test(NAME MadeiraOpenXRRuntimeSmoke COMMAND MadeiraOpenXRRuntimeSmoke)
+endif()
