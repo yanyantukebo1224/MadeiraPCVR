@@ -322,10 +322,15 @@ static int runD3D11SwapchainSmoke() {
         return 72;
 
     using AckWaitCountFn = uint32_t (*)();
+    using AckWaitValueFn = uint64_t (*)();
     HMODULE runtimeModule = GetModuleHandleA("MadeiraOpenXRRuntime.dll");
     auto getAckWaitCount = runtimeModule ? reinterpret_cast<AckWaitCountFn>(
         GetProcAddress(runtimeModule, "MadeiraOpenXRTestGetAckWaitCount")) : nullptr;
-    if (!getAckWaitCount || getAckWaitCount() == 0) return 73;
+    auto getAckWaitValue = runtimeModule ? reinterpret_cast<AckWaitValueFn>(
+        GetProcAddress(runtimeModule, "MadeiraOpenXRTestGetAckWaitValue")) : nullptr;
+    if (!getAckWaitCount || getAckWaitCount() != 1 || !getAckWaitValue ||
+        getAckWaitValue() != static_cast<uint64_t>(projectionState.predictedDisplayTime))
+        return 73;
 
     if (XR_FAILED(destroySpace(localSpace))) return 74;
     if (XR_FAILED(endSession(session))) return 57;
