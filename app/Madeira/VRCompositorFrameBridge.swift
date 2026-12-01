@@ -205,6 +205,34 @@ final class VRCompositorFrameBridge {
         return true
     }
 
+    /// Acknowledge a frame that the compositor intentionally dropped before
+    /// sampling any DXMT texture. This unblocks xrEndFrame and swapchain reuse
+    /// while keeping the GPU-read acknowledgement semantics intact.
+    @discardableResult
+    func encodeDroppedFrameAcknowledgement(
+        for frame: VRCompositorFrame,
+        on command: MTLCommandBuffer
+    ) -> Bool {
+        guard frame.isActive, let acknowledgementEvent else { return false }
+        lock.lock()
+        guard inFlightSequence == 0 else {
+            lock.unlock()
+            return false
+        }
+        inFlightSequence = frame.sequence
+        lock.unlock()
+
+        let value = frame.sequence
+        command.encodeSignalEvent(acknowledgementEvent, value: value)
+        command.addCompletedHandler { [weak self] _ in
+            self?.completeFrame(
+                sequence: frame.sequence,
+                acknowledged: acknowledgementEvent.signaledValue >= value
+            )
+        }
+        return true
+    }
+
     private func completeFrame(sequence: UInt64, acknowledged: Bool) {
         lock.lock()
         defer { lock.unlock() }
