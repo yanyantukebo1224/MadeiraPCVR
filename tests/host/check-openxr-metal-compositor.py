@@ -63,6 +63,7 @@ assert "madeira_vr_copy_metal_shared_event" in shim_h
 assert "madeira_vr_copy_metal_texture" in shim_m
 assert "madeira_vr_copy_metal_shared_event" in shim_m
 assert "VRCompositorFrameBridge.shared.prepare()" in tracking
+assert 'unsetenv("DXMT_REMOTE_METAL")' in bridge
 assert "VRCompositorFrameBridge.swift in Sources" in project
 assert "apply --check" in patch_apply
 assert "build/dxmt-patches/apply.sh" in windows_build
