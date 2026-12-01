@@ -2,15 +2,15 @@ import Foundation
 import Darwin
 import simd
 
-/// Publishes the latest native tracking sample to a small file-backed ABI shared
-/// with the Windows OpenXR runtime running inside Wine in the same iOS process.
+/// Publishes the latest native tracking and controller sample to a small file-backed ABI
+/// shared with the Windows OpenXR runtime running inside Wine in the same iOS process.
 final class VRTrackingFileBridge {
     static let shared = VRTrackingFileBridge()
 
     private let lock = NSLock()
     private var descriptor: Int32 = -1
     private var sequence: UInt32 = 0
-    private let byteCount = 52
+    private let byteCount = 92
 
     private init() {}
 
@@ -34,25 +34,25 @@ final class VRTrackingFileBridge {
         descriptor = fd
         let guestPath = "Z:" + url.path.replacingOccurrences(of: "/", with: "\\")
         _ = setenv("MADEIRA_VR_TRACKING_FILE", guestPath, 1)
-        publishLocked(frame: nil, trackingAvailable: false)
+        publishLocked(frame: nil)
         return true
     }
 
-    func publish(_ frame: VRTrackingFrame, trackingAvailable: Bool) {
+    func publish(_ frame: VRRuntimeFrame) {
         lock.lock()
         defer { lock.unlock() }
         guard descriptor >= 0 else { return }
-        publishLocked(frame: frame, trackingAvailable: trackingAvailable)
+        publishLocked(frame: frame)
     }
 
     func publishUnavailable() {
         lock.lock()
         defer { lock.unlock() }
         guard descriptor >= 0 else { return }
-        publishLocked(frame: nil, trackingAvailable: false)
+        publishLocked(frame: nil)
     }
 
-    private func publishLocked(frame: VRTrackingFrame?, trackingAvailable: Bool) {
+    private func publishLocked(frame: VRRuntimeFrame?) {
         sequence &+= 1
         var data = Data()
         data.reserveCapacity(byteCount)
@@ -60,26 +60,36 @@ final class VRTrackingFileBridge {
         append(UInt32(0x4D565231), to: &data) // "MVR1"
         append(UInt32(1), to: &data)
         append(sequence, to: &data)
-        append(UInt32(trackingAvailable ? 1 : 0), to: &data)
+        append(UInt32(frame == nil ? 0 : 1), to: &data)
 
         let timestamp = frame.map { Int64($0.timestamp * 1_000_000_000) } ?? 0
         append(timestamp, to: &data)
 
-        let position = frame?.headPose.position ?? .zero
-        let orientation = frame?.headPose.orientation ?? simd_quatf(real: 1, imag: .zero)
-        append(position.x, to: &data)
-        append(position.y, to: &data)
-        append(position.z, to: &data)
-        append(orientation.imag.x, to: &data)
-        append(orientation.imag.y, to: &data)
-        append(orientation.imag.z, to: &data)
-        append(orientation.real, to: &data)
+        let pose = frame?.tracking.headPose ?? .identity
+        append(pose.position.x, to: &data)
+        append(pose.position.y, to: &data)
+        append(pose.position.z, to: &data)
+        append(pose.orientation.imag.x, to: &data)
+        append(pose.orientation.imag.y, to: &data)
+        append(pose.orientation.imag.z, to: &data)
+        append(pose.orientation.real, to: &data)
+
+        appendController(frame?.leftController, to: &data)
+        appendController(frame?.rightController, to: &data)
 
         guard data.count == byteCount else { return }
         _ = data.withUnsafeBytes { bytes in
             guard let base = bytes.baseAddress else { return -1 }
             return Darwin.pwrite(descriptor, base, bytes.count, 0)
         }
+    }
+
+    private func appendController(_ state: VRUnifiedControllerState?, to data: inout Data) {
+        append(state?.buttons.rawValue ?? 0, to: &data)
+        append(state?.trigger ?? 0, to: &data)
+        append(state?.squeeze ?? 0, to: &data)
+        append(state?.thumbstick.x ?? 0, to: &data)
+        append(state?.thumbstick.y ?? 0, to: &data)
     }
 
     private func append<T: FixedWidthInteger>(_ value: T, to data: inout Data) {
