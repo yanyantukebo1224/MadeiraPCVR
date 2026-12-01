@@ -22,6 +22,7 @@ struct VRTestScreen: View {
     var onLaunchProbe: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var wineSessionActive = false
+    @AppStorage("madeiraVRSteamLaunch") private var launchSteamInVR = false
 
     private func latestProbeLogLine() -> String? {
         guard let documents = FileManager.default.urls(
@@ -68,6 +69,8 @@ struct VRTestScreen: View {
                                 }
                                 .disabled(running)
                             }
+
+                            Toggle("SteamのOpenXRゲームをVR起動", isOn: $launchSteamInVR)
 
                             Button {
                                 VRRuntimeSession.shared.recenter()
