@@ -88,7 +88,7 @@ struct MadeiraEyeLayer {
 struct MadeiraCompositorFrame {
     uint32_t magic;
     uint32_t version;
-    uint32_t sequence;
+    uint64_t sequence;
     uint32_t flags;
     int64_t displayTime;
     uint32_t blendMode;
@@ -96,13 +96,13 @@ struct MadeiraCompositorFrame {
     uint64_t sharedEventHandle;
     uint64_t sharedEventValue;
     MadeiraEyeLayer eyes[2];
-    uint32_t sequenceEnd;
+    uint64_t sequenceEnd;
 };
 #pragma pack(pop)
 
 constexpr uint32_t kCompositorMagic = 0x4D565246; // "MVRF"
-static_assert(sizeof(MadeiraCompositorFrame) == 196, "compositor bridge ABI changed");
-static_assert(offsetof(MadeiraCompositorFrame, sequenceEnd) == 192, "compositor sequence offset changed");
+static_assert(sizeof(MadeiraCompositorFrame) == 204, "compositor bridge ABI changed");
+static_assert(offsetof(MadeiraCompositorFrame, sequenceEnd) == 196, "compositor sequence offset changed");
 
 bool readTrackingFrame(MadeiraTrackingFrame *frame) {
     if (!frame) return false;
@@ -334,7 +334,7 @@ BOOL waitForCompositorAck(uint64_t eventHandle, uint64_t value, uint64_t timeout
     return wait ? wait(eventHandle, value, timeoutMs) : FALSE;
 }
 
-bool writeCompositorFrame(const MadeiraCompositorFrame &source) {
+bool writeCompositorFrame(const MadeiraCompositorFrame &source, uint64_t *publishedSequence = nullptr) {
     char path[1024]{};
     const DWORD length = GetEnvironmentVariableA("MADEIRA_VR_COMPOSITOR_FILE",
                                                    path, sizeof(path));
@@ -352,20 +352,21 @@ bool writeCompositorFrame(const MadeiraCompositorFrame &source) {
         return WriteFile(file, data, size, &written, nullptr) && written == size;
     };
 
-    static std::atomic<uint32_t> commitSequence{0};
+    static std::atomic<uint64_t> commitSequence{0};
     MadeiraCompositorFrame frame = source;
-    uint32_t committed = commitSequence.fetch_add(2, std::memory_order_relaxed) + 2u;
+    uint64_t committed = commitSequence.fetch_add(2, std::memory_order_relaxed) + 2u;
     if (committed == 0) {
         commitSequence.store(2, std::memory_order_relaxed);
         committed = 2;
     }
-    const uint32_t writing = committed - 1u;
+    const uint64_t writing = committed - 1u;
     frame.sequence = writing;
     frame.sequenceEnd = writing;
     bool ok = writeAt(offsetof(MadeiraCompositorFrame, sequence), &writing, sizeof(writing));
     ok = ok && writeAt(0, &frame, sizeof(frame));
     ok = ok && writeAt(offsetof(MadeiraCompositorFrame, sequence), &committed, sizeof(committed));
     ok = ok && writeAt(offsetof(MadeiraCompositorFrame, sequenceEnd), &committed, sizeof(committed));
+    if (ok && publishedSequence) *publishedSequence = committed;
     CloseHandle(file);
     return ok;
 }
@@ -1072,7 +1073,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(
     MadeiraCompositorFrame frame{};
     frame.magic = kCompositorMagic;
     frame.version = 1;
-    frame.sequence = static_cast<uint32_t>(state->predictedDisplayTime / kFramePeriod);
+    frame.sequence = static_cast<uint64_t>(state->predictedDisplayTime / kFramePeriod);
     frame.flags = 0;
     frame.displayTime = endInfo->displayTime;
     frame.blendMode = static_cast<uint32_t>(endInfo->environmentBlendMode);
@@ -1147,12 +1148,13 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(
         frame.flags = 1;
         frame.viewCount = 2;
     }
-    if (!writeCompositorFrame(frame) && endInfo->layerCount != 0)
+    uint64_t publishedSequence = 0;
+    if (!writeCompositorFrame(frame, endInfo->layerCount == 1 ? &publishedSequence : nullptr) &&
+        endInfo->layerCount != 0)
         return XR_ERROR_RUNTIME_FAILURE;
     if (endInfo->layerCount == 1) {
-        const uint64_t ackValue = static_cast<uint64_t>(endInfo->displayTime);
         for (uint32_t eye = 0; eye < 2; ++eye)
-            usedSwapchains[eye]->compositorAckValues[usedImages[eye]] = ackValue;
+            usedSwapchains[eye]->compositorAckValues[usedImages[eye]] = publishedSequence;
     }
     for (auto *swapchain : state->swapchains)
         swapchain->lastReleasedImage = UINT32_MAX;
