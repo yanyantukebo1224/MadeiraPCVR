@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ipa-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Push and pull_request events for the same head branch share one runner slot.
+  group: ipa-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 # A complete IPA cache is scoped by the checked-out tree and build environment.
