@@ -767,6 +767,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrAcquireSwapchainImage(
         const uint32_t candidate = (state->nextImage + offset) % count;
         if (state->imageStates[candidate] == 0) {
             state->imageStates[candidate] = 1;
+            if (state->lastReleasedImage == candidate)
+                state->lastReleasedImage = UINT32_MAX;
             state->acquiredOrder.push_back(candidate);
             state->nextImage = (candidate + 1) % count;
             *index = candidate;
