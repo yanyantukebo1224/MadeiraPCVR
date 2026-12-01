@@ -177,7 +177,7 @@ final class VRCompositorFrameBridge {
         inFlightSequence = frame.sequence
         lock.unlock()
 
-        let acknowledgementValue = frame.sequence
+        let acknowledgementValue = UInt64(bitPattern: frame.displayTime)
         command.encodeSignalEvent(acknowledgementEvent, value: acknowledgementValue)
         command.addCompletedHandler { [weak self] buffer in
             self?.completeFrame(
