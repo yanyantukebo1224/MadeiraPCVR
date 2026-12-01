@@ -164,6 +164,12 @@ assert "openXRProbePending" in content_view
 assert "VRTestScreen(onReady:" in content_view
 assert "beforeWineProcess: (() -> Bool)?" in content_view
 assert "installOpenXRProbeIntoPrefix()" in content_view
+assert "MadeiraOpenXRProbe.exe" in content_view
+assert "startVRSteamDock(" in content_view
+assert 'UserDefaults.standard.bool(forKey: "madeiraVRSteamLaunch")' in content_view
+assert 'MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW", "1"' in content_view
+assert 'AppStorage("madeiraVRSteamLaunch")' in vr_screen
+assert "SteamのOpenXRゲームをVR起動" in vr_screen
 assert "DispatchQueue.main.async {" in vr_screen
 assert "onReady?()" in vr_screen
 runtime_cmake = (ROOT / "openxr-runtime/CMakeLists.txt").read_text()
