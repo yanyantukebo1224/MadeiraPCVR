@@ -1,0 +1,31 @@
+diff --git a/src/d3d11/d3d11_texture_device.cpp b/src/d3d11/d3d11_texture_device.cpp
+--- a/src/d3d11/d3d11_texture_device.cpp
++++ b/src/d3d11/d3d11_texture_device.cpp
+@@ -983,3 +983,15 @@
+ #pragma endregion
+ 
+ } // namespace dxmt
++
++// Madeira's native OpenXR compositor samples DXMT's Metal texture directly.
++// The returned object handle is borrowed: the owning D3D11 resource keeps the
++// underlying Metal allocation alive for the lifetime of the swapchain image.
++extern "C" __declspec(dllexport) uintptr_t WINAPI
++madeira_dxmt_get_metal_texture_handle(ID3D11Resource *resource) {
++  if (!resource)
++    return 0;
++  auto texture = dxmt::GetTexture(resource);
++  if (!texture || !texture->current())
++    return 0;
++  return static_cast<uintptr_t>(texture->current()->texture().handle);
++}
+diff --git a/src/d3d11/d3d11.def b/src/d3d11/d3d11.def
+--- a/src/d3d11/d3d11.def
++++ b/src/d3d11/d3d11.def
+@@ -1,5 +1,6 @@
+ LIBRARY D3D11.DLL
+ EXPORTS  
+     D3D11CoreCreateDevice @18
+     D3D11CreateDevice @22
+     D3D11CreateDeviceAndSwapChain @23
+     D3D11On12CreateDevice @24
++    madeira_dxmt_get_metal_texture_handle
