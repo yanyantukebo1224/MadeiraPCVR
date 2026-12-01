@@ -47,7 +47,8 @@ final class VRCompositorFrameBridge {
             .appendingPathComponent("madeira-vr-compositor.bin")
         let fd = Darwin.open(url.path, O_CREAT | O_RDWR | O_CLOEXEC, S_IRUSR | S_IWUSR)
         guard fd >= 0 else { return false }
-        guard ftruncate(fd, off_t(Self.byteCount)) == 0 else {
+        guard ftruncate(fd, 0) == 0,
+              ftruncate(fd, off_t(Self.byteCount)) == 0 else {
             Darwin.close(fd)
             return false
         }
