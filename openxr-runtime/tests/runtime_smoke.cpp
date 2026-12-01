@@ -1,5 +1,12 @@
 #include <openxr/openxr.h>
 #include <openxr/openxr_loader_negotiation.h>
+#if defined(_WIN32)
+#define XR_USE_PLATFORM_WIN32
+#define XR_USE_GRAPHICS_API_D3D11
+#include <windows.h>
+#include <d3d11.h>
+#include <openxr/openxr_platform.h>
+#endif
 
 #include <chrono>
 #include <cstdint>
@@ -40,6 +47,136 @@ T load(PFN_xrGetInstanceProcAddr gipa, XrInstance instance, const char *name) {
     if (XR_FAILED(gipa(instance, name, &function)) || !function) return nullptr;
     return reinterpret_cast<T>(function);
 }
+
+
+#if defined(_WIN32)
+static int runD3D11SwapchainSmoke() {
+    _putenv_s("MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW", "1");
+    ID3D11Device *device = nullptr;
+    ID3D11DeviceContext *context = nullptr;
+    D3D_FEATURE_LEVEL featureLevel{};
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
+                                 nullptr, 0, D3D11_SDK_VERSION,
+                                 &device, &featureLevel, &context))) return 40;
+
+    XrNegotiateLoaderInfo loader{};
+    loader.structType = XR_LOADER_INTERFACE_STRUCT_LOADER_INFO;
+    loader.structVersion = XR_LOADER_INFO_STRUCT_VERSION;
+    loader.structSize = sizeof(loader);
+    loader.minInterfaceVersion = 1;
+    loader.maxInterfaceVersion = XR_CURRENT_LOADER_RUNTIME_VERSION;
+    loader.minApiVersion = XR_MAKE_VERSION(1, 0, 0);
+    loader.maxApiVersion = XR_MAKE_VERSION(1, 1, 0);
+    XrNegotiateRuntimeRequest runtime{};
+    runtime.structType = XR_LOADER_INTERFACE_STRUCT_RUNTIME_REQUEST;
+    runtime.structVersion = XR_RUNTIME_INFO_STRUCT_VERSION;
+    runtime.structSize = sizeof(runtime);
+    if (XR_FAILED(xrNegotiateLoaderRuntimeInterface(&loader, &runtime))) return 41;
+    auto gipa = runtime.getInstanceProcAddr;
+
+    auto enumerateExtensions = load<PFN_xrEnumerateInstanceExtensionProperties>(
+        gipa, XR_NULL_HANDLE, "xrEnumerateInstanceExtensionProperties");
+    auto createInstance = load<PFN_xrCreateInstance>(gipa, XR_NULL_HANDLE, "xrCreateInstance");
+    if (!enumerateExtensions || !createInstance) return 42;
+    uint32_t extensionCount = 0;
+    if (XR_FAILED(enumerateExtensions(nullptr, 0, &extensionCount, nullptr)) ||
+        extensionCount != 2) return 43;
+
+    const char *extensions[] = {
+        XR_MND_HEADLESS_EXTENSION_NAME,
+        XR_KHR_D3D11_ENABLE_EXTENSION_NAME
+    };
+    XrInstanceCreateInfo instanceInfo{XR_TYPE_INSTANCE_CREATE_INFO};
+    std::strncpy(instanceInfo.applicationInfo.applicationName, "Madeira D3D11 swapchain smoke",
+                 XR_MAX_APPLICATION_NAME_SIZE - 1);
+    instanceInfo.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 34);
+    instanceInfo.enabledExtensionCount = 2;
+    instanceInfo.enabledExtensionNames = extensions;
+    XrInstance instance = XR_NULL_HANDLE;
+    if (XR_FAILED(createInstance(&instanceInfo, &instance))) return 44;
+
+    auto getSystem = load<PFN_xrGetSystem>(gipa, instance, "xrGetSystem");
+    auto createSession = load<PFN_xrCreateSession>(gipa, instance, "xrCreateSession");
+    auto beginSession = load<PFN_xrBeginSession>(gipa, instance, "xrBeginSession");
+    auto endSession = load<PFN_xrEndSession>(gipa, instance, "xrEndSession");
+    auto destroySession = load<PFN_xrDestroySession>(gipa, instance, "xrDestroySession");
+    auto destroyInstance = load<PFN_xrDestroyInstance>(gipa, instance, "xrDestroyInstance");
+    auto enumerateFormats = load<PFN_xrEnumerateSwapchainFormats>(gipa, instance, "xrEnumerateSwapchainFormats");
+    auto createSwapchain = load<PFN_xrCreateSwapchain>(gipa, instance, "xrCreateSwapchain");
+    auto destroySwapchain = load<PFN_xrDestroySwapchain>(gipa, instance, "xrDestroySwapchain");
+    auto enumerateImages = load<PFN_xrEnumerateSwapchainImages>(gipa, instance, "xrEnumerateSwapchainImages");
+    auto acquireImage = load<PFN_xrAcquireSwapchainImage>(gipa, instance, "xrAcquireSwapchainImage");
+    auto waitImage = load<PFN_xrWaitSwapchainImage>(gipa, instance, "xrWaitSwapchainImage");
+    auto releaseImage = load<PFN_xrReleaseSwapchainImage>(gipa, instance, "xrReleaseSwapchainImage");
+    if (!getSystem || !createSession || !beginSession || !endSession || !destroySession ||
+        !destroyInstance || !enumerateFormats || !createSwapchain || !destroySwapchain ||
+        !enumerateImages || !acquireImage || !waitImage || !releaseImage) return 45;
+
+    XrSystemGetInfo systemInfo{XR_TYPE_SYSTEM_GET_INFO};
+    systemInfo.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
+    XrSystemId systemId = XR_NULL_SYSTEM_ID;
+    if (XR_FAILED(getSystem(instance, &systemInfo, &systemId))) return 46;
+
+    XrGraphicsBindingD3D11KHR binding{XR_TYPE_GRAPHICS_BINDING_D3D11_KHR};
+    binding.device = device;
+    XrSessionCreateInfo sessionInfo{XR_TYPE_SESSION_CREATE_INFO};
+    sessionInfo.next = &binding;
+    sessionInfo.systemId = systemId;
+    XrSession session = XR_NULL_HANDLE;
+    if (XR_FAILED(createSession(instance, &sessionInfo, &session))) return 47;
+    XrSessionBeginInfo beginInfo{XR_TYPE_SESSION_BEGIN_INFO};
+    beginInfo.primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
+    if (XR_FAILED(beginSession(session, &beginInfo))) return 48;
+
+    uint32_t formatCount = 0;
+    if (XR_FAILED(enumerateFormats(session, 0, &formatCount, nullptr)) || formatCount != 2) return 49;
+    XrSwapchainCreateInfo swapchainInfo{XR_TYPE_SWAPCHAIN_CREATE_INFO};
+    swapchainInfo.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT |
+                               XR_SWAPCHAIN_USAGE_SAMPLED_BIT;
+    swapchainInfo.format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    swapchainInfo.sampleCount = 1;
+    swapchainInfo.width = 256;
+    swapchainInfo.height = 256;
+    swapchainInfo.faceCount = 1;
+    swapchainInfo.arraySize = 2;
+    swapchainInfo.mipCount = 1;
+    XrSwapchain swapchain = XR_NULL_HANDLE;
+    if (XR_FAILED(createSwapchain(session, &swapchainInfo, &swapchain))) return 50;
+
+    uint32_t imageCount = 0;
+    if (XR_FAILED(enumerateImages(swapchain, 0, &imageCount, nullptr)) || imageCount != 3) return 51;
+    std::vector<XrSwapchainImageD3D11KHR> images(imageCount);
+    for (auto &image : images) image = {XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR};
+    if (XR_FAILED(enumerateImages(swapchain, imageCount, &imageCount,
+        reinterpret_cast<XrSwapchainImageBaseHeader *>(images.data()))) ||
+        !images[0].texture) return 52;
+    D3D11_TEXTURE2D_DESC desc{};
+    images[0].texture->GetDesc(&desc);
+    if (desc.Width != 256 || desc.Height != 256 || desc.ArraySize != 2 ||
+        desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM) return 53;
+
+    XrSwapchainImageAcquireInfo acquireInfo{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
+    XrSwapchainImageWaitInfo waitInfo{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
+    waitInfo.timeout = XR_INFINITE_DURATION;
+    XrSwapchainImageReleaseInfo releaseInfo{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+    for (int frame = 0; frame < 5; ++frame) {
+        uint32_t index = UINT32_MAX;
+        if (XR_FAILED(acquireImage(swapchain, &acquireInfo, &index)) || index >= imageCount)
+            return 54;
+        if (XR_FAILED(waitImage(swapchain, &waitInfo))) return 55;
+        if (XR_FAILED(releaseImage(swapchain, &releaseInfo))) return 56;
+    }
+
+    if (XR_FAILED(endSession(session))) return 57;
+    if (XR_FAILED(destroySwapchain(swapchain))) return 58;
+    if (XR_FAILED(destroySession(session))) return 59;
+    if (XR_FAILED(destroyInstance(instance))) return 60;
+    context->Release();
+    device->Release();
+    std::cout << "Madeira D3D11 graphics binding and swapchain lifecycle passed\n";
+    return 0;
+}
+#endif
 
 int main() {
     const auto trackingPath = std::filesystem::temp_directory_path() / "madeira-vr-smoke-frame.bin";
@@ -285,5 +422,9 @@ int main() {
     std::error_code error;
     std::filesystem::remove(trackingPath, error);
     std::cout << "Madeira OpenXR loader, tracked stereo views, actions and session loop passed\n";
+#if defined(_WIN32)
+    return runD3D11SwapchainSmoke();
+#else
     return 0;
+#endif
 }
