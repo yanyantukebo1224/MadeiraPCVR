@@ -20,6 +20,7 @@ if(WIN32)
     set(BUILD_TESTS OFF CACHE BOOL "Disable upstream OpenXR loader tests" FORCE)
     set(BUILD_CONFORMANCE_TESTS OFF CACHE BOOL "Disable the upstream conformance suite" FORCE)
     set(BUILD_SDK_TESTS OFF CACHE BOOL "Disable upstream SDK samples" FORCE)
+    set(BUILD_WITH_SYSTEM_JSONCPP OFF CACHE BOOL "Use the pinned vendored JSONCPP sources" FORCE)
     add_subdirectory("${openxr_sdk_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/openxr-sdk" EXCLUDE_FROM_ALL)
     set_target_properties(openxr_loader PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
