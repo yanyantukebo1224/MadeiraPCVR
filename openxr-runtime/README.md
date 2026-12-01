@@ -1,32 +1,38 @@
-# Madeira OpenXR Runtime bootstrap
+# Madeira OpenXR Runtime
 
-This is an independently implemented OpenXR runtime target, not a wrapper around
-Monado or another runtime. It uses Khronos OpenXR headers for ABI correctness and
-implements its own loader negotiation, dispatch, instance/system discovery,
-stereo view configuration, headless session lifecycle, frame loop, event queue,
-and reference-space handles.
+Madeira implements its own OpenXR runtime. Khronos headers provide ABI definitions; loader negotiation, dispatch, system/session lifecycle, tracking, input actions, swapchains and the compositor bridge are implemented here.
 
-## Build
+## Implemented path
 
-```sh
-cmake -S openxr-runtime -B build/openxr-runtime -DBUILD_TESTING=ON
-cmake --build build/openxr-runtime
-ctest --test-dir build/openxr-runtime --output-on-failure
-```
+- OpenXR loader negotiation and xrGetInstanceProcAddr dispatch.
+- HMD system discovery and stereo view configuration.
+- Head pose and controller input sourced from the iOS tracking bridge.
+- Reference spaces, action sets, paths, boolean/float/vector2f actions and the session frame/event loop.
+- Windows XR_KHR_D3D11_enable preview, gated by MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW=1.
+- D3D11 graphics requirements query, DXGI adapter-LUID validation, triple-buffered stereo-array textures, image enumeration and acquire/wait/release.
+- A Madeira DXMT patch exports borrowed native MTLTexture handles for those D3D11 swapchain images. xrEndFrame accepts one opaque stereo projection layer and publishes both eye descriptors to the iOS process through a seqlock-protected frame packet.
+- The iOS Metal compositor imports the native textures and samples them directly into the SBS display drawable. It does not read pixels back to the CPU or copy them through a bitmap.
+- Two shared-event directions protect GPU lifetime: the compositor waits for DXMT's event before sampling, then signals its acknowledgement event after sampling. The runtime waits for that acknowledgement before allowing the game to reacquire and overwrite the same swapchain image.
 
-The build fetches the Khronos OpenXR-SDK 1.1.65 headers. On Windows the target is
-named `MadeiraOpenXRRuntime.dll`; `runtime_manifest.json` is the runtime manifest
-template.
+The DXMT patch is applied automatically by the repository's DXMT build scripts and is stored in build/dxmt-patches/0002-openxr-metal-texture-export.patch. It does not modify the pinned DXMT submodule commit.
 
-## Current boundary — not game-ready
+## Supported preview boundary
 
-This is the loader/API bootstrap milestone only. It advertises
-`XR_MND_headless` and intentionally does **not** advertise D3D11, D3D12, Vulkan,
-or OpenGL graphics extensions. It does not yet implement graphics swapchains, haptics, or tracked controller
-poses. Pose actions report inactive until a tracked controller/hand pose provider
-exists. It reports tracking as unavailable rather than fabricating valid head
-poses.
+This is a serious integration prototype, **not yet a validated game-test build**.
 
-A Windows VR game cannot render through this milestone yet. The next required implementation is D3D11/D3D12 swapchain allocation, image
-acquisition/release, and local DXMT/Metal presentation. The runtime must
-only advertise those graphics extensions after that path is real.
+- Graphics: D3D11 through the patched Madeira DXMT DLL only.
+- Projection: one XrCompositionLayerProjection, exactly two views, opaque blend mode, single-sample RGBA8/BGRA8 swapchain textures, array size up to two.
+- The Windows system-D3D11 WARP smoke test validates the D3D11 binding and swapchain lifecycle. It cannot validate the custom DXMT Metal-handle export.
+- The iOS SBS surface is currently a direct eye-image compositor. Lens distortion, headset-specific optics, late pose reprojection, depth layers, quad layers, haptics, tracked controller poses and articulated hand tracking are not implemented.
+- D3D12 graphics binding and non-D3D11 graphics APIs are not implemented.
+- A game must use the OpenXR D3D11 runtime and render into the runtime's swapchain. A conventional desktop window is not converted into VR.
+
+The native madeira://vr-test screen is the current compositor test surface. The final game-launch flow still needs to keep this surface active while the Wine game runs. The runtime manifest, DXMT patch application, iOS build and actual iPhone 16e game test all need end-to-end validation.
+
+## Build and tests
+
+    cmake -S openxr-runtime -B build/openxr-runtime -DBUILD_TESTING=ON
+    cmake --build build/openxr-runtime
+    ctest --test-dir build/openxr-runtime --output-on-failure
+
+The build fetches Khronos OpenXR-SDK 1.1.65 headers. On Windows the runtime target is MadeiraOpenXRRuntime.dll; runtime_manifest.json is the manifest template. CI has Linux core and Windows WARP swapchain smoke jobs. Passing source checks or those smoke tests does not establish iOS compilation or hardware compatibility.
