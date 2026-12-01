@@ -239,7 +239,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [dock, windows, moltenvk, zink, mesa-d3d12, vulkan-pe, kosmickrisp]
+        component: [dock, windows, openxr-runtime, moltenvk, zink, mesa-d3d12, vulkan-pe, kosmickrisp]
     env:
       MADEIRA_PLANNED_SDK: ${{ needs.plan.outputs.sdk }}
       MADEIRA_RUNTIME_SDK: ${{ needs.plan.outputs.sdk }}
@@ -254,7 +254,7 @@ jobs:
         with:
           key: ${{ steps.key.outputs.key }}
           path: .runtime-cache/${{ matrix.component }}
-      - if: contains(fromJSON('["dock","windows","mesa-d3d12","vulkan-pe"]'), matrix.component)
+      - if: contains(fromJSON('["dock","windows","openxr-runtime","mesa-d3d12","vulkan-pe"]'), matrix.component)
         uses: actions/cache@v4
         with:
           key: mingw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/build/setup-llvm-mingw.sh') }}
