@@ -5,6 +5,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[2]
 runtime = (ROOT / "openxr-runtime/src/runtime.cpp").read_text()
+smoke = (ROOT / "openxr-runtime/tests/runtime_smoke.cpp").read_text()
 patch = (ROOT / "build/dxmt-patches/0002-openxr-metal-texture-export.patch").read_text()
 bridge = (ROOT / "app/Madeira/VRCompositorFrameBridge.swift").read_text()
 renderer = (ROOT / "app/Madeira/VRStereoRenderer.swift").read_text()
@@ -69,7 +70,7 @@ for token in (
     "compositorWriteMutex",
     "lastCompositorAckTime",
     "XR_ERROR_TIME_INVALID",
-    "std::isfinite(fov.angleLeft)",
+    "std::isfinite(value)",
     "view.next != nullptr",
     "projection->layerFlags != 0",
 ):
