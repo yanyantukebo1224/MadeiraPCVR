@@ -4,6 +4,7 @@
 #include <openxr/openxr.h>
 #include <openxr/openxr_loader_negotiation.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -712,10 +713,16 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateAction(
     state->set = owner;
     state->type = createInfo->actionType;
     state->name = createInfo->actionName;
-    state->subactionPaths.assign(
-        createInfo->subactionPaths,
-        createInfo->subactionPaths + createInfo->countSubactionPaths
-    );
+    if (createInfo->countSubactionPaths > 0) {
+        if (!createInfo->subactionPaths) {
+            delete state;
+            return XR_ERROR_VALIDATION_FAILURE;
+        }
+        state->subactionPaths.assign(
+            createInfo->subactionPaths,
+            createInfo->subactionPaths + createInfo->countSubactionPaths
+        );
+    }
     state->handle = reinterpret_cast<XrAction>(state);
     owner->actions.push_back(state);
     *action = state->handle;
@@ -1008,8 +1015,25 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetInstanceProcAddr(
     MADEIRA_XR_PROC(xrEndFrame)
     MADEIRA_XR_PROC(xrLocateViews)
     MADEIRA_XR_PROC(xrCreateReferenceSpace)
+    MADEIRA_XR_PROC(xrCreateActionSpace)
     MADEIRA_XR_PROC(xrLocateSpace)
     MADEIRA_XR_PROC(xrDestroySpace)
+    MADEIRA_XR_PROC(xrStringToPath)
+    MADEIRA_XR_PROC(xrPathToString)
+    MADEIRA_XR_PROC(xrCreateActionSet)
+    MADEIRA_XR_PROC(xrDestroyActionSet)
+    MADEIRA_XR_PROC(xrCreateAction)
+    MADEIRA_XR_PROC(xrDestroyAction)
+    MADEIRA_XR_PROC(xrSuggestInteractionProfileBindings)
+    MADEIRA_XR_PROC(xrAttachSessionActionSets)
+    MADEIRA_XR_PROC(xrSyncActions)
+    MADEIRA_XR_PROC(xrGetActionStateBoolean)
+    MADEIRA_XR_PROC(xrGetActionStateFloat)
+    MADEIRA_XR_PROC(xrGetActionStateVector2f)
+    MADEIRA_XR_PROC(xrGetActionStatePose)
+    MADEIRA_XR_PROC(xrGetCurrentInteractionProfile)
+    MADEIRA_XR_PROC(xrEnumerateBoundSourcesForAction)
+    MADEIRA_XR_PROC(xrGetInputSourceLocalizedName)
     MADEIRA_XR_PROC(xrPollEvent)
 
 #undef MADEIRA_XR_PROC
