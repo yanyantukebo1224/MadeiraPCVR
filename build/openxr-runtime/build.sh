@@ -37,3 +37,23 @@ mkdir -p "$DEST"
 cp "$BUILD/MadeiraOpenXRRuntime.dll" "$DEST/MadeiraOpenXRRuntime.dll"
 cp "$BUILD/openxr_loader.dll" "$DEST/openxr_loader.dll"
 cp "$ROOT/openxr-runtime/runtime_manifest.json" "$DEST/MadeiraOpenXRRuntime.json"
+
+X64CXX="$TC/x86_64-w64-mingw32-clang++"
+SDK_INCLUDE="$BUILD/_deps/openxr_sdk-src/include"
+[[ -x "$X64CXX" ]] || {
+  echo "ERROR: x86_64 llvm-mingw C++ compiler is missing" >&2
+  exit 1
+}
+[[ -f "$SDK_INCLUDE/openxr/openxr_platform.h" ]] || {
+  echo "ERROR: pinned OpenXR SDK headers are missing at $SDK_INCLUDE" >&2
+  exit 1
+}
+"$X64CXX" -std=c++17 -O2 -static \
+  -I "$SDK_INCLUDE" \
+  "$ROOT/tests/openxr-smoke-game/main.cpp" \
+  -o "$DEST/MadeiraOpenXRProbe.exe" \
+  -ld3d11 -ldxgi -Wl,--no-insert-timestamp
+[[ -s "$DEST/MadeiraOpenXRProbe.exe" ]] || {
+  echo "ERROR: OpenXR D3D11 probe executable was not produced" >&2
+  exit 1
+}
