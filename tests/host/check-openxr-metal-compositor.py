@@ -123,7 +123,7 @@ assert "VRCompositorFrameBridge.shared.prepare()" in tracking
 assert 'unsetenv("DXMT_REMOTE_METAL")' in bridge
 assert "VRCompositorFrameBridge.swift in Sources" in project
 for token in ("var onReady: (() -> Void)?", "onReady?()", "interactiveDismissDisabled(wineSessionActive)",
-              ".disabled(running)"):
+              ".disabled(running)", "latestProbeLogLine()", "madeira-openxr-probe.log"):
     assert token in vr_screen, f"VR compositor screen lifecycle missing {token}"
 for token in ("launchOpenXRProbe()", "VRTestScreen(onReady:", "MadeiraOpenXRProbe.exe",
               "openXRProbePending = true", "keep the compositor screen open"):
