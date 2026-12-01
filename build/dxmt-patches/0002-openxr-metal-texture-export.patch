@@ -30,13 +30,22 @@ diff --git a/src/d3d11/d3d11_texture_device.cpp b/src/d3d11/d3d11_texture_device
 +  device->GetImmediateContext(&context);
 +  if (!context)
 +    return FALSE;
++  D3D11_QUERY_DESC queryDesc{};
++  queryDesc.Query = D3D11_QUERY_EVENT;
++  ID3D11Query *completion = nullptr;
++  if (FAILED(device->CreateQuery(&queryDesc, &completion)) || !completion) {
++    context->Release();
++    return FALSE;
++  }
++  context->End(completion);
 +  context->Flush();
-+  context->Release();
++  completion->Release();
 +  auto *dxmtDevice = static_cast<dxmt::MTLD3D11Device *>(device);
 +  auto &queue = dxmtDevice->GetDXMTDevice().queue();
 +  *eventHandle = static_cast<uintptr_t>(queue.event.handle);
 +  *eventValue = queue.GetCurrentEventSeqId();
-+  return *eventHandle != 0;
++  context->Release();
++  return *eventHandle != 0 && *eventValue != 0;
 +}
 +
 +// Wait for the iOS compositor's acknowledgement event before allowing DXMT
