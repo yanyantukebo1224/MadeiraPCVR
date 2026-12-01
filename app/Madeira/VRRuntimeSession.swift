@@ -114,42 +114,35 @@ final class VRRuntimeSession {
 
     private func assignNewControllers() {
         let connected = GCController.controllers().filter { $0.extendedGamepad != nil }
-        let currentLeft = controllerProvider.snapshot(for: .left, at: CACurrentMediaTime()) != nil
-        let currentRight = controllerProvider.snapshot(for: .right, at: CACurrentMediaTime()) != nil
+        let left = controllerProvider.assignedController(for: .left)
+        let right = controllerProvider.assignedController(for: .right)
+        let leftConnected = left.flatMap { assigned in connected.first(where: { $0 === assigned }) }
+        let rightConnected = right.flatMap { assigned in connected.first(where: { $0 === assigned }) }
 
-        // Keep existing assignments; fill empty hands in the order GameController reports devices.
-        var used: [GCController] = []
-        for controller in connected {
-            if used.contains(where: { $0 === controller }) { continue }
-            if !currentLeft {
-                controllerProvider.assign(controller, to: .left)
-                used.append(controller)
-                break
-            }
-        }
-        if !currentRight {
-            let leftController = connected.first(where: { controller in
-                // Avoid assigning the same physical controller to both hands.
-                used.contains(where: { $0 === controller })
-            })
+        if leftConnected == nil {
             let candidate = connected.first(where: { candidate in
-                candidate !== leftController
+                candidate !== rightConnected
             })
-            if let candidate { controllerProvider.assign(candidate, to: .right) }
+            controllerProvider.assign(candidate, to: .left)
+        }
+        if rightConnected == nil {
+            let currentLeft = controllerProvider.assignedController(for: .left)
+            let candidate = connected.first(where: { candidate in
+                candidate !== currentLeft
+            })
+            controllerProvider.assign(candidate, to: .right)
         }
     }
 
     private func removeDisconnectedControllers() {
-        let connected = GCController.controllers()
+        let connected = GCController.controllers().filter { $0.extendedGamepad != nil }
         for handedness in [VRHandedness.left, .right] {
-            // A disconnected controller produces no snapshot. Clear stale assignments
-            // by checking the provider's current connected device set through reassignment.
-            _ = handedness
+            guard let assigned = controllerProvider.assignedController(for: handedness),
+                  connected.contains(where: { $0 === assigned }) else {
+                controllerProvider.assign(nil, to: handedness)
+                continue
+            }
         }
-        controllerProvider.clearAssignments()
-        let first = connected.first(where: { $0.extendedGamepad != nil })
-        let second = connected.first(where: { $0.extendedGamepad != nil && $0 !== first })
-        controllerProvider.assign(first, to: .left)
-        controllerProvider.assign(second, to: .right)
+        assignNewControllers()
     }
 }
