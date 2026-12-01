@@ -57,7 +57,12 @@ struct VRTestScreen: View {
                         Spacer()
 
                         if let onLaunchProbe {
-                            Button("OpenXRテストを起動") { onLaunchProbe() }
+                            Button("OpenXRテストを起動") {
+                                dismiss()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                                    onLaunchProbe()
+                                }
+                            }
                                 .font(.system(size: 15, weight: .semibold))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 9)
