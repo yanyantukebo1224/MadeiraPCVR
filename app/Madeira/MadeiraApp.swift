@@ -6,6 +6,9 @@ struct MadeiraApp: App {
     @State private var showVRTest = false
 
     init() {
+        // Prepare the local OpenXR tracking file before Wine/wineserver starts;
+        // the guest runtime inherits MADEIRA_VR_TRACKING_FILE from this process.
+        _ = VRTrackingFileBridge.shared.prepare()
         // Opt-in iPhone pointer experiments (PhonePointer.m): before any scene exists.
         madeira_phone_pointer_setup()
         // madeira-bcd: the Metal Performance HUD's performance insights (the
