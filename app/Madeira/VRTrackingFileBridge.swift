@@ -32,8 +32,8 @@ final class VRTrackingFileBridge {
         }
 
         descriptor = fd
-        let guestPath = "Z:" + url.path.replacingOccurrences(of: "/", with: "\\")
-        _ = setenv("MADEIRA_VR_TRACKING_FILE", guestPath, 1)
+        _ = setenv("MADEIRA_VR_TRACKING_DIR", url.deletingLastPathComponent().path, 1)
+        _ = setenv("MADEIRA_VR_TRACKING_FILE", "V:\\madeira-vr-tracking.bin", 1)
         publishLocked(frame: nil)
         return true
     }
