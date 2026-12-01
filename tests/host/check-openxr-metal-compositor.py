@@ -20,6 +20,9 @@ for token in (
     "madeira_dxmt_get_metal_texture_handle",
     "madeira_dxmt_get_shared_event_info",
     "madeira_dxmt_wait_for_compositor_ack",
+    "queryDesc.Query = D3D11_QUERY_EVENT",
+    "context->End(completion)",
+    "completion->Release()",
     "WMT::SharedEvent",
     "WMT::SharedEvent event;",
     "event.handle = static_cast<obj_handle_t>(eventHandle)",
@@ -111,6 +114,9 @@ assert "VRCompositorFrameBridge.swift in Sources" in project
 assert "apply --check" in patch_apply
 assert "build/dxmt-patches/apply.sh" in windows_build
 assert "Check native OpenXR Metal compositor bridge" in workflow
+for token in ("held[3]", "XR_ERROR_CALL_ORDER_INVALID", "XR_TYPE_FRAME_WAIT_INFO",
+              "XR_TYPE_FRAME_BEGIN_INFO", "frameState.shouldRender != XR_TRUE"):
+    assert token in smoke, f"Windows D3D11 smoke test missing {token}"
 assert "openxr_loader.dll" in (ROOT / "build/openxr-runtime/build.sh").read_text()
 assert "openxr_loader.dll" in (ROOT / "tools/build/runtime-components.json").read_text()
 assert "add_subdirectory" in (ROOT / "openxr-runtime/CMakeLists.txt").read_text()
