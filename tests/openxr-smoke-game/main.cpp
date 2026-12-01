@@ -107,16 +107,17 @@ int main() {
         return 2;
     }
 
-    RuntimeFunctions xr{};
+    PFN_xrEnumerateInstanceExtensionProperties xrEnumerateInstanceExtensionProperties{};
+    PFN_xrCreateInstance xrCreateInstance{};
     if (!loadFunction(gipa, XR_NULL_HANDLE, "xrEnumerateInstanceExtensionProperties",
-                      &xr.EnumerateInstanceExtensionProperties) ||
-        !loadFunction(gipa, XR_NULL_HANDLE, "xrCreateInstance", &xr.CreateInstance)) {
+                      &xrEnumerateInstanceExtensionProperties) ||
+        !loadFunction(gipa, XR_NULL_HANDLE, "xrCreateInstance", &xrCreateInstance)) {
         FreeLibrary(loader);
         return 3;
     }
 
     uint32_t extensionCount = 0;
-    XrResult result = xr.EnumerateInstanceExtensionProperties(
+    XrResult result = xrEnumerateInstanceExtensionProperties(
         nullptr, 0, &extensionCount, nullptr);
     if (XR_FAILED(result)) {
         logLine("xrEnumerateInstanceExtensionProperties failed: %d", result);
@@ -125,7 +126,7 @@ int main() {
     }
     std::vector<XrExtensionProperties> extensions(extensionCount);
     for (auto &extension : extensions) extension.type = XR_TYPE_EXTENSION_PROPERTIES;
-    result = xr.EnumerateInstanceExtensionProperties(
+    result = xrEnumerateInstanceExtensionProperties(
         nullptr, extensionCount, &extensionCount, extensions.data());
     if (XR_FAILED(result)) {
         logLine("OpenXR extension enumeration failed: %d", result);
@@ -156,7 +157,7 @@ int main() {
     instanceInfo.enabledExtensionNames = enabledExtensions;
 
     XrInstance instance = XR_NULL_HANDLE;
-    result = xr.CreateInstance(&instanceInfo, &instance);
+    result = xrCreateInstance(&instanceInfo, &instance);
     if (XR_FAILED(result)) {
         logLine("xrCreateInstance failed: %d", result);
         FreeLibrary(loader);
