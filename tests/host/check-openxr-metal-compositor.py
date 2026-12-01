@@ -125,5 +125,11 @@ assert "openxr_loader.dll" in (ROOT / "build/openxr-runtime/build.sh").read_text
 assert "openxr_loader.dll" in (ROOT / "tools/build/runtime-components.json").read_text()
 assert "MadeiraOpenXRProbe.exe" in (ROOT / "build/openxr-runtime/build.sh").read_text()
 assert "MadeiraOpenXRProbe.exe" in (ROOT / "tools/build/runtime-components.json").read_text()
+content_view = (ROOT / "app/Madeira/ContentView.swift").read_text()
+vr_screen = (ROOT / "app/Madeira/VRTestScreen.swift").read_text()
+assert "OpenXR D3D11 stereo probe" in content_view
+assert "openXRProbePending" in content_view
+assert "VRTestScreen(onReady:" in content_view
+assert "DispatchQueue.main.async { onReady?() }" in vr_screen
 assert "add_subdirectory" in (ROOT / "openxr-runtime/CMakeLists.txt").read_text()
 print("Native OpenXR Metal compositor bridge checks passed.")
