@@ -46,7 +46,8 @@ diff --git a/src/d3d11/d3d11_texture_device.cpp b/src/d3d11/d3d11_texture_device
 +                                     uint64_t timeoutMs) {
 +  if (!eventHandle)
 +    return FALSE;
-+  WMT::SharedEvent event{static_cast<obj_handle_t>(eventHandle)};
++  WMT::SharedEvent event;
++  event.handle = static_cast<obj_handle_t>(eventHandle);
 +  return event.waitUntilSignaledValue(value, timeoutMs) ? TRUE : FALSE;
 +}
 diff --git a/src/d3d11/d3d11.def b/src/d3d11/d3d11.def
