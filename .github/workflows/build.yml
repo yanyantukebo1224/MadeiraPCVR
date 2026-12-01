@@ -60,6 +60,18 @@ jobs:
           path: dist/Madeira.ipa
           lookup-only: true
 
+  dxmt-openxr-patch-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the pinned DXMT source
+        run: git submodule update --init --depth 1 dxmt
+      - name: Apply and validate the native OpenXR Metal bridge patch
+        run: |
+          bash build/dxmt-patches/apply.sh
+          git -C dxmt diff --check
+          git -C dxmt diff --stat
+
   reuse:
     needs: plan
     if: needs.plan.outputs.reuse == 'true'
