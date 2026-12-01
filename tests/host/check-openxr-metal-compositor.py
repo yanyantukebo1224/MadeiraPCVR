@@ -119,6 +119,10 @@ for token in (
     "drawCachedGameOutput",
     "makeBlitCommandEncoder",
     "gameFrame.runtimeRestarted",
+    "acknowledgeDroppedFrame",
+    "encodeDroppedFrameAcknowledgement",
+    "DXMT eye-texture import failed",
+    "CAMetalLayer returned no drawable",
 ):
     assert token in renderer, f"Metal compositor renderer missing {token}"
 
