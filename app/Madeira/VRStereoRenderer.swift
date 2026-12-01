@@ -435,7 +435,11 @@ final class VRDiagnosticMetalView: UIView {
 
     @objc private func drawFrame() {
         renderer?.resize(to: metalLayer.drawableSize)
-        renderer?.draw(to: metalLayer, frame: VRRuntimeSession.shared.snapshot())
+        renderer?.draw(
+            to: metalLayer,
+            frame: VRRuntimeSession.shared.snapshot(),
+            gameFrame: VRCompositorFrameBridge.shared.snapshot()
+        )
     }
 
     deinit {
