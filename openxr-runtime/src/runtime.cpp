@@ -21,6 +21,7 @@
 #include <cstring>
 #include <deque>
 #include <fstream>
+#include <iterator>
 #include <mutex>
 #include <new>
 #include <string>
@@ -551,20 +552,20 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
 #if defined(_WIN32)
     ID3D11Device *device = nullptr;
     bool hasD3D11Binding = false;
-    if (owner->d3d11Enabled) {
-        const XrBaseInStructure *next =
-            reinterpret_cast<const XrBaseInStructure *>(createInfo->next);
-        while (next) {
-            if (next->type == XR_TYPE_GRAPHICS_BINDING_D3D11_KHR) {
-                const auto *binding =
-                    reinterpret_cast<const XrGraphicsBindingD3D11KHR *>(next);
-                device = binding->device;
-                hasD3D11Binding = true;
-                break;
-            }
-            next = next->next;
+    const XrBaseInStructure *next =
+        reinterpret_cast<const XrBaseInStructure *>(createInfo->next);
+    while (next) {
+        if (next->type == XR_TYPE_GRAPHICS_BINDING_D3D11_KHR) {
+            if (hasD3D11Binding) return XR_ERROR_VALIDATION_FAILURE;
+            const auto *binding =
+                reinterpret_cast<const XrGraphicsBindingD3D11KHR *>(next);
+            device = binding->device;
+            hasD3D11Binding = true;
         }
-        if (!device || !owner->hasD3D11AdapterLuid ||
+        next = next->next;
+    }
+    if (hasD3D11Binding) {
+        if (!owner->d3d11Enabled || !device || !owner->hasD3D11AdapterLuid ||
             device->GetFeatureLevel() < D3D_FEATURE_LEVEL_11_0)
             return XR_ERROR_GRAPHICS_DEVICE_INVALID;
         IDXGIDevice *dxgiDevice = nullptr;
@@ -587,8 +588,6 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
     } else if (!owner->headlessEnabled) {
         return XR_ERROR_GRAPHICS_DEVICE_INVALID;
     }
-    if (hasD3D11Binding && !owner->d3d11Enabled)
-        return XR_ERROR_GRAPHICS_DEVICE_INVALID;
 #else
     if (!owner->headlessEnabled) return XR_ERROR_GRAPHICS_DEVICE_INVALID;
 #endif
@@ -653,7 +652,14 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSwapchain(
         info->height > 4096 || info->faceCount != 1 || info->mipCount != 1 ||
         info->arraySize == 0 || info->arraySize > 2 || info->sampleCount != 1)
         return XR_ERROR_SWAPCHAIN_FORMAT_UNSUPPORTED;
-    if ((info->usageFlags & XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT) == 0)
+    const XrSwapchainUsageFlags supportedUsage =
+        XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT |
+        XR_SWAPCHAIN_USAGE_SAMPLED_BIT |
+        XR_SWAPCHAIN_USAGE_UNORDERED_ACCESS_BIT |
+        XR_SWAPCHAIN_USAGE_TRANSFER_SRC_BIT |
+        XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT;
+    if ((info->usageFlags & XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT) == 0 ||
+        (info->usageFlags & ~supportedUsage) != 0)
         return XR_ERROR_VALIDATION_FAILURE;
     const DXGI_FORMAT format = static_cast<DXGI_FORMAT>(info->format);
     if (format != DXGI_FORMAT_R8G8B8A8_UNORM && format != DXGI_FORMAT_B8G8R8A8_UNORM)
