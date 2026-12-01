@@ -76,9 +76,6 @@ struct TestCompositorFrame {
 static_assert(sizeof(TestCompositorEye) == 72, "test eye packet ABI mismatch");
 static_assert(sizeof(TestCompositorFrame) == 204, "test compositor packet ABI mismatch");
 
-// Keep this local alias for SDK builds that omit the generated PFN typedef.
-using PFN_MadeiraEnumerateInstanceVersion = XrResult (XRAPI_PTR *)(uint32_t *);
-
 template <typename T>
 T load(PFN_xrGetInstanceProcAddr gipa, XrInstance instance, const char *name) {
     PFN_xrVoidFunction function = nullptr;
@@ -126,17 +123,9 @@ static int runD3D11SwapchainSmoke() {
     if (XR_FAILED(xrNegotiateLoaderRuntimeInterface(&loader, &runtime))) return 41;
     auto gipa = runtime.getInstanceProcAddr;
 
-    auto enumerateVersion = load<PFN_MadeiraEnumerateInstanceVersion>(
-        gipa, XR_NULL_HANDLE, "xrEnumerateInstanceVersion");
-    uint32_t runtimeApiVersion = 0;
-    if (!enumerateVersion) {
-        std::cerr << "D3D11 smoke: xrEnumerateInstanceVersion was not returned by GIPA" << std::endl;
-        return 6;
-    }
-    const XrResult versionResult = enumerateVersion(&runtimeApiVersion);
-    if (XR_FAILED(versionResult) || runtimeApiVersion != XR_MAKE_VERSION(1, 0, 34)) {
-        std::cerr << "D3D11 smoke: version query result=" << versionResult
-                  << " apiVersion=0x" << std::hex << runtimeApiVersion
+    if (runtime.runtimeApiVersion != XR_MAKE_VERSION(1, 0, 34)) {
+        std::cerr << "D3D11 smoke: negotiated runtime API version=0x"
+                  << std::hex << runtime.runtimeApiVersion
                   << " expected=0x" << XR_MAKE_VERSION(1, 0, 34) << std::dec << std::endl;
         return 6;
     }
@@ -407,7 +396,9 @@ int main() {
     runtime.structVersion = XR_RUNTIME_INFO_STRUCT_VERSION;
     runtime.structSize = sizeof(runtime);
     if (XR_FAILED(xrNegotiateLoaderRuntimeInterface(&loader, &runtime)) ||
-        runtime.runtimeInterfaceVersion != 1 || !runtime.getInstanceProcAddr) return 2;
+        runtime.runtimeInterfaceVersion != 1 ||
+        runtime.runtimeApiVersion != XR_MAKE_VERSION(1, 0, 34) ||
+        !runtime.getInstanceProcAddr) return 2;
 
     auto gipa = runtime.getInstanceProcAddr;
     auto enumerateExtensions = load<PFN_xrEnumerateInstanceExtensionProperties>(
