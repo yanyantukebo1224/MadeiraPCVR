@@ -2,7 +2,7 @@ name: Build IPA
 
 on:
   push:
-    branches: [main, 'codex/pr-build-*']
+    branches: [main, 'codex/pr-build-*', 'feature/native-iphone-pcvr']
   pull_request:
   workflow_dispatch:
 
