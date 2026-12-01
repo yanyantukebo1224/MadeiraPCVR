@@ -34,6 +34,8 @@ for token in (
     "XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW",
     "writeCompositorFrame",
     "compositorAckValues",
+    "lastCompositorAckTime",
+    "XR_ERROR_TIME_INVALID",
 ):
     assert token in runtime, f"OpenXR compositor runtime missing {token}"
 
