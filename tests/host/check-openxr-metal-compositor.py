@@ -114,6 +114,9 @@ assert 'unsetenv("DXMT_REMOTE_METAL")' in bridge
 assert "VRCompositorFrameBridge.swift in Sources" in project
 assert "apply --check" in patch_apply
 assert "build/dxmt-patches/apply.sh" in windows_build
+assert "dxmt-openxr-patch-check:" in workflow
+assert "git submodule update --init --depth 1 dxmt" in workflow
+assert "git -C dxmt diff --check" in workflow
 assert "Check native OpenXR Metal compositor bridge" in workflow
 for token in ("held[3]", "XR_ERROR_CALL_ORDER_INVALID", "XR_TYPE_FRAME_WAIT_INFO",
               "XR_TYPE_FRAME_BEGIN_INFO", "frameState.shouldRender != XR_TRUE"):
