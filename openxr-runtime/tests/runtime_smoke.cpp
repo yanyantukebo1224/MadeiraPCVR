@@ -96,6 +96,8 @@ static int runD3D11SwapchainSmoke() {
     if (XR_FAILED(createInstance(&instanceInfo, &instance))) return 44;
 
     auto getSystem = load<PFN_xrGetSystem>(gipa, instance, "xrGetSystem");
+    auto getGraphicsRequirements = load<PFN_xrGetD3D11GraphicsRequirementsKHR>(
+        gipa, instance, "xrGetD3D11GraphicsRequirementsKHR");
     auto createSession = load<PFN_xrCreateSession>(gipa, instance, "xrCreateSession");
     auto beginSession = load<PFN_xrBeginSession>(gipa, instance, "xrBeginSession");
     auto endSession = load<PFN_xrEndSession>(gipa, instance, "xrEndSession");
@@ -109,13 +111,17 @@ static int runD3D11SwapchainSmoke() {
     auto waitImage = load<PFN_xrWaitSwapchainImage>(gipa, instance, "xrWaitSwapchainImage");
     auto releaseImage = load<PFN_xrReleaseSwapchainImage>(gipa, instance, "xrReleaseSwapchainImage");
     if (!getSystem || !createSession || !beginSession || !endSession || !destroySession ||
-        !destroyInstance || !enumerateFormats || !createSwapchain || !destroySwapchain ||
+        !destroyInstance || !getGraphicsRequirements || !enumerateFormats || !createSwapchain || !destroySwapchain ||
         !enumerateImages || !acquireImage || !waitImage || !releaseImage) return 45;
 
     XrSystemGetInfo systemInfo{XR_TYPE_SYSTEM_GET_INFO};
     systemInfo.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
     XrSystemId systemId = XR_NULL_SYSTEM_ID;
     if (XR_FAILED(getSystem(instance, &systemInfo, &systemId))) return 46;
+    XrGraphicsRequirementsD3D11KHR graphicsRequirements{
+        XR_TYPE_GRAPHICS_REQUIREMENTS_D3D11_KHR};
+    if (XR_FAILED(getGraphicsRequirements(instance, systemId, &graphicsRequirements)) ||
+        graphicsRequirements.minFeatureLevel != D3D_FEATURE_LEVEL_11_0) return 61;
 
     XrGraphicsBindingD3D11KHR binding{XR_TYPE_GRAPHICS_BINDING_D3D11_KHR};
     binding.device = device;
