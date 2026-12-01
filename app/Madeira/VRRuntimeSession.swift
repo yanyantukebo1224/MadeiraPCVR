@@ -54,6 +54,9 @@ final class VRRuntimeSession {
     }
 
     var isTrackingAvailable: Bool { trackingProvider.isTrackingAvailable }
+    var connectedControllerCount: Int {
+        GCController.controllers().filter { $0.extendedGamepad != nil }.count
+    }
     var lastTrackingError: String? { trackingProvider.lastError }
 
     /// Starts local ARKit tracking and observes GameController devices.
