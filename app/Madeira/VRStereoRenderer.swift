@@ -24,6 +24,8 @@ final class VRStereoRenderer {
     private let sampler: MTLSamplerState
     private var leftEye: MTLTexture?
     private var rightEye: MTLTexture?
+    private var gameTextureCache: [UInt64: MTLTexture] = [:]
+    private var gameTextureViewCache: [String: MTLTexture] = [:]
     private var eyeSize = CGSize.zero
     private let vertices: [Vertex]
 
@@ -94,7 +96,11 @@ final class VRStereoRenderer {
         eyeSize = size
     }
 
-    func draw(to layer: CAMetalLayer, frame: VRRuntimeFrame?) {
+    func draw(to layer: CAMetalLayer, frame: VRRuntimeFrame?, gameFrame: VRCompositorFrame? = nil) {
+        if let gameFrame {
+            drawGameFrame(to: layer, frame: gameFrame)
+            return
+        }
         guard let drawable = layer.nextDrawable(),
               let leftEye, let rightEye,
               let command = queue.makeCommandBuffer() else { return }
@@ -125,6 +131,86 @@ final class VRStereoRenderer {
         composite(left: leftEye, right: rightEye, drawable: drawable, command: command)
         command.present(drawable)
         command.commit()
+    }
+
+    /// Samples the actual DXMT-owned Metal swapchain images directly into the
+    /// phone's SBS drawable. No CPU readback or frame copy is performed.
+    private func drawGameFrame(to layer: CAMetalLayer, frame: VRCompositorFrame) {
+        guard frame.eyes.count == 2,
+              let drawable = layer.nextDrawable(),
+              let command = queue.makeCommandBuffer(),
+              let left = resolveGameTexture(frame.eyes[0]),
+              let right = resolveGameTexture(frame.eyes[1]) else { return }
+
+        let activeHandles = Set(frame.eyes.map(\\.textureHandle))
+        gameTextureCache = gameTextureCache.filter { activeHandles.contains($0.key) }
+        gameTextureViewCache = gameTextureViewCache.filter { key, _ in
+            activeHandles.contains { key.hasPrefix(String($0) + ":") }
+        }
+
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = drawable.texture
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+        guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
+        encoder.setRenderPipelineState(compositePipeline)
+        encoder.setFragmentSamplerState(sampler, index: 0)
+
+        compositeGameEye(frame.eyes[0], texture: left, eye: 0, encoder: encoder)
+        compositeGameEye(frame.eyes[1], texture: right, eye: 1, encoder: encoder)
+        encoder.endEncoding()
+        command.present(drawable)
+        command.commit()
+    }
+
+    private func resolveGameTexture(_ eye: VRCompositorEyeFrame) -> MTLTexture? {
+        guard eye.textureHandle != 0 else { return nil }
+        let base: MTLTexture
+        if let cached = gameTextureCache[eye.textureHandle] {
+            base = cached
+        } else {
+            guard let imported = madeira_vr_copy_metal_texture(eye.textureHandle) else { return nil }
+            gameTextureCache[eye.textureHandle] = imported
+            base = imported
+        }
+
+        guard eye.arrayIndex < base.arrayLength else { return nil }
+        if base.textureType == .type2D && eye.arrayIndex == 0 {
+            return base
+        }
+        let key = "\(eye.textureHandle):\(eye.arrayIndex)"
+        if let cached = gameTextureViewCache[key] { return cached }
+        let slice = Int(eye.arrayIndex)
+        guard let view = base.makeTextureView(
+            pixelFormat: base.pixelFormat,
+            textureType: .type2D,
+            levels: 0..<1,
+            slices: slice..<(slice + 1)
+        ) else { return nil }
+        gameTextureViewCache[key] = view
+        return view
+    }
+
+    private func compositeGameEye(
+        _ eyeFrame: VRCompositorEyeFrame,
+        texture: MTLTexture,
+        eye: UInt32,
+        encoder: MTLRenderCommandEncoder
+    ) {
+        let rect = eyeFrame.rect
+        let uvRect = SIMD4<Float>(
+            Float(rect.x) / Float(texture.width),
+            Float(rect.y) / Float(texture.height),
+            Float(rect.z) / Float(texture.width),
+            Float(rect.w) / Float(texture.height)
+        )
+        var eyeIndex = eye
+        var uvRectCopy = uvRect
+        encoder.setVertexBytes(&eyeIndex, length: MemoryLayout<UInt32>.size, index: 0)
+        encoder.setVertexBytes(&uvRectCopy, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
+        encoder.setFragmentTexture(texture, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
     }
 
     private func renderEye(
@@ -182,12 +268,15 @@ final class VRStereoRenderer {
         encoder.setFragmentSamplerState(sampler, index: 0)
 
         var eye: UInt32 = 0
+        var uvRect = SIMD4<Float>(0, 0, 1, 1)
         encoder.setVertexBytes(&eye, length: MemoryLayout<UInt32>.size, index: 0)
+        encoder.setVertexBytes(&uvRect, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
         encoder.setFragmentTexture(left, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
 
         eye = 1
         encoder.setVertexBytes(&eye, length: MemoryLayout<UInt32>.size, index: 0)
+        encoder.setVertexBytes(&uvRect, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
         encoder.setFragmentTexture(right, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
         encoder.endEncoding()
@@ -263,7 +352,8 @@ final class VRStereoRenderer {
 
     vertex CompositeStage vr_composite_vertex(
         uint id [[vertex_id]],
-        constant uint &eye [[buffer(0)]]
+        constant uint &eye [[buffer(0)]],
+        constant float4 &uvRect [[buffer(1)]]
     ) {
         const float2 leftPositions[6] = {
             float2(-1,-1), float2(0,-1), float2(0,1),
@@ -279,7 +369,7 @@ final class VRStereoRenderer {
         };
         CompositeStage out;
         out.position = float4(eye == 0 ? leftPositions[id] : rightPositions[id], 0, 1);
-        out.uv = uvs[id];
+        out.uv = uvRect.xy + uvs[id] * uvRect.zw;
         return out;
     }
 
