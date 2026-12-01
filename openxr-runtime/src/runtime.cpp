@@ -147,6 +147,10 @@ bool readControllerForPath(const MadeiraTrackingFrame &frame, const std::string 
     return true;
 }
 
+bool actionSetAttached(const SessionState *session, const ActionSetState *set) {
+    return std::find(session->actionSets.begin(), session->actionSets.end(), set) != session->actionSets.end();
+}
+
 bool buttonForPath(const MadeiraTrackingFrame &frame, const std::string &path, bool *pressed) {
     uint32_t buttons = 0;
     float trigger = 0, squeeze = 0;
@@ -559,6 +563,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrLocateViews(
         return XR_ERROR_VALIDATION_FAILURE;
     auto *state = sessionState(session);
     if (!state->running) return XR_ERROR_SESSION_NOT_RUNNING;
+    auto *baseSpace = spaceState(locateInfo->space);
+    if (!baseSpace || baseSpace->session != state) return XR_ERROR_HANDLE_INVALID;
     if (locateInfo->viewConfigurationType != XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO)
         return XR_ERROR_VIEW_CONFIGURATION_TYPE_UNSUPPORTED;
     if (locateInfo->space == XR_NULL_HANDLE) return XR_ERROR_HANDLE_INVALID;
@@ -628,6 +634,10 @@ XRAPI_ATTR XrResult XRAPI_CALL xrLocateSpace(
     if (time <= 0) return XR_ERROR_TIME_INVALID;
     location->locationFlags = 0;
     location->pose = source->poseInReferenceSpace;
+    if (source->action != nullptr) {
+        location->locationFlags = 0; // No tracked controller/hand pose provider is active yet.
+        return XR_SUCCESS;
+    }
     if (source->type == XR_REFERENCE_SPACE_TYPE_VIEW) {
         MadeiraTrackingFrame tracking{};
         if (readTrackingFrame(&tracking)) {
@@ -833,6 +843,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateBoolean(
     auto *owner = sessionState(session);
     auto *action = reinterpret_cast<ActionState *>(getInfo->action);
     if (!action || action->type != XR_ACTION_TYPE_BOOLEAN_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!actionSetAttached(owner, action->set)) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
     if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
 
     state->currentState = XR_FALSE;
@@ -862,6 +873,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateFloat(
     auto *owner = sessionState(session);
     auto *action = reinterpret_cast<ActionState *>(getInfo->action);
     if (!action || action->type != XR_ACTION_TYPE_FLOAT_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!actionSetAttached(owner, action->set)) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
     if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
 
     state->currentState = 0;
@@ -895,6 +907,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateVector2f(
     auto *owner = sessionState(session);
     auto *action = reinterpret_cast<ActionState *>(getInfo->action);
     if (!action || action->type != XR_ACTION_TYPE_VECTOR2F_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!actionSetAttached(owner, action->set)) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
     if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
 
     state->currentState = {0, 0};
@@ -921,9 +934,11 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStatePose(
     if (!session || !getInfo || !state || getInfo->type != XR_TYPE_ACTION_STATE_GET_INFO ||
         state->type != XR_TYPE_ACTION_STATE_POSE)
         return XR_ERROR_VALIDATION_FAILURE;
+    auto *owner = sessionState(session);
     auto *action = reinterpret_cast<ActionState *>(getInfo->action);
     if (!action || action->type != XR_ACTION_TYPE_POSE_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
-    if (sessionState(session)->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
+    if (!actionSetAttached(owner, action->set)) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
+    if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
     state->isActive = XR_FALSE; // GameController supplies no tracked hand/controller pose.
     return XR_SUCCESS;
 }
@@ -938,6 +953,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateActionSpace(
     auto *owner = sessionState(session);
     auto *action = reinterpret_cast<ActionState *>(createInfo->action);
     if (!action || action->type != XR_ACTION_TYPE_POSE_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!actionSetAttached(owner, action->set)) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
     auto *state = new (std::nothrow) SpaceState();
     if (!state) return XR_ERROR_OUT_OF_MEMORY;
     state->session = owner;
