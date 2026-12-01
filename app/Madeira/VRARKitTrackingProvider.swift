@@ -56,6 +56,7 @@ final class VRARKitTrackingProvider: NSObject, ARSessionDelegate {
             configuration.videoFormat = selected
         }
 
+        _ = VRTrackingFileBridge.shared.prepare()
         sessionQueue.async { [weak self] in
             guard let self else { return }
             self.lock.lock()
@@ -77,6 +78,7 @@ final class VRARKitTrackingProvider: NSObject, ARSessionDelegate {
             self.trackingAvailable = false
             self.latest = nil
             self.lock.unlock()
+            VRTrackingFileBridge.shared.publishUnavailable()
         }
     }
 
@@ -120,10 +122,12 @@ final class VRARKitTrackingProvider: NSObject, ARSessionDelegate {
             rightHand: nil
         )
 
+        let available = frame.camera.trackingState == .normal
         lock.lock()
         latest = trackingFrame
-        trackingAvailable = frame.camera.trackingState == .normal
+        trackingAvailable = available
         lock.unlock()
+        VRTrackingFileBridge.shared.publish(trackingFrame, trackingAvailable: available)
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
@@ -131,12 +135,14 @@ final class VRARKitTrackingProvider: NSObject, ARSessionDelegate {
         lastErrorDescription = error.localizedDescription
         trackingAvailable = false
         lock.unlock()
+        VRTrackingFileBridge.shared.publishUnavailable()
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
         lock.lock()
         trackingAvailable = false
         lock.unlock()
+        VRTrackingFileBridge.shared.publishUnavailable()
     }
 
     func sessionInterruptionEnded(_ session: ARSession) {
