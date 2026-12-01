@@ -10,6 +10,7 @@ case "${1:-}" in
   kosmickrisp) deps=(cmake ninja pkg-config llvm@21 spirv-tools) ;;
   mesa-d3d12) deps=(ninja bison) ;;
   vulkan-pe) deps=(meson ninja glslang) ;;
+  openxr-runtime) deps=(cmake ninja) ;;
   *) echo "Unknown runtime component: ${1:-}" >&2; exit 2 ;;
 esac
 [ ${#deps[@]} -eq 0 ] || brew install "${deps[@]}"
@@ -17,7 +18,7 @@ if brew --prefix bison >/dev/null 2>&1; then
     export PATH="$(brew --prefix bison)/bin:$PATH"
 fi
 case "${1:-}" in
-  dock|windows|mesa-d3d12|vulkan-pe) "$ROOT/tools/build/setup-llvm-mingw.sh" ;;
+  dock|windows|mesa-d3d12|vulkan-pe|openxr-runtime) "$ROOT/tools/build/setup-llvm-mingw.sh" ;;
 esac
 case "${1:-}" in
   windows)
@@ -36,5 +37,6 @@ case "${1:-}" in
     bash "$ROOT/build/dxvk/build.sh"
     bash "$ROOT/build/vkd3d-proton/build.sh"
     ;;
+  openxr-runtime) bash "$ROOT/build/openxr-runtime/build.sh" ;;
   *) echo "Unknown runtime component: ${1:-}" >&2; exit 2 ;;
 esac
