@@ -23,6 +23,8 @@ for token in (
     "madeira_dxmt_get_metal_texture_handle",
     "madeira_dxmt_get_shared_event_info",
     "madeira_dxmt_wait_for_compositor_ack",
+    "MADEIRA_OPENXR_TESTING",
+    "gTestCompositorAckWaitCount",
     "queryDesc.Query = D3D11_QUERY_EVENT",
     "context->End(completion)",
     "completion->Release()",
@@ -129,8 +131,11 @@ assert "dxmt-openxr-patch-check:" in workflow
 assert "git submodule update --init --depth 1 dxmt" in workflow
 assert "git -C dxmt diff --check" in workflow
 assert "Check native OpenXR Metal compositor bridge" in workflow
+assert "MADEIRA_OPENXR_TESTING=1" in (ROOT / "openxr-runtime/CMakeLists.txt").read_text()
 for token in ("held[3]", "XR_ERROR_CALL_ORDER_INVALID", "XR_TYPE_FRAME_WAIT_INFO",
-              "XR_TYPE_FRAME_BEGIN_INFO", "frameState.shouldRender != XR_TRUE"):
+              "XR_TYPE_FRAME_BEGIN_INFO", "frameState.shouldRender != XR_TRUE",
+              "TestCompositorFrame", "XR_TYPE_COMPOSITION_LAYER_PROJECTION",
+              "MadeiraOpenXRTestGetAckWaitCount", "packet.sequenceEnd"):
     assert token in smoke, f"Windows D3D11 smoke test missing {token}"
 assert "openxr_loader.dll" in (ROOT / "build/openxr-runtime/build.sh").read_text()
 assert "openxr_loader.dll" in (ROOT / "tools/build/runtime-components.json").read_text()
