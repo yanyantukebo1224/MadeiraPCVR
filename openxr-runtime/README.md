@@ -11,8 +11,8 @@ Madeira implements its own OpenXR runtime. Khronos headers provide ABI definitio
 - Windows XR_KHR_D3D11_enable preview, gated by MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW=1.
 - D3D11 graphics requirements query, DXGI adapter-LUID validation, triple-buffered stereo-array textures, image enumeration and acquire/wait/release.
 - A Madeira DXMT patch exports borrowed native MTLTexture handles for those D3D11 swapchain images. xrEndFrame accepts one opaque stereo projection layer and publishes both eye descriptors to the iOS process through a seqlock-protected frame packet.
-- The iOS Metal compositor imports the native textures and samples them directly into the SBS display drawable. It does not read pixels back to the CPU or copy them through a bitmap.
-- Two shared-event directions protect GPU lifetime: the compositor waits for DXMT's event before sampling, then signals its acknowledgement event after sampling. The runtime waits for that acknowledgement before allowing the game to reacquire and overwrite the same swapchain image.
+- The iOS Metal compositor imports the native textures and samples each new frame once into an app-owned SBS Metal texture, then blits that cached result to the display drawable on later refreshes. It does not read pixels back to the CPU or route frames through a bitmap.
+- Two shared-event directions protect GPU lifetime: the compositor waits for DXMT's event before sampling, then signals a 64-bit monotonic frame acknowledgement after sampling. The runtime waits for that acknowledgement before allowing the game to reacquire and overwrite the same swapchain image. The iOS reader consumes each packet once; it never resamples a released game texture on later display refreshes.
 
 The DXMT patch is applied automatically by the repository's DXMT build scripts and is stored in build/dxmt-patches/0002-openxr-metal-texture-export.patch. It does not modify the pinned DXMT submodule commit. The app clears DXMT_REMOTE_METAL before Wine starts: these object handles are deliberately in-process pointers, not remote-daemon handles.
 
