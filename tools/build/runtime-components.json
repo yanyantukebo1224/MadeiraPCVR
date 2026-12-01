@@ -228,7 +228,9 @@
       "arm64ec-windows/MadeiraOpenXRRuntime.dll",
       "arm64ec-windows/MadeiraOpenXRRuntime.json",
       "arm64ec-windows/openxr_loader.dll",
-      "arm64ec-windows/openxr_loader.dll"
+      "arm64ec-windows/MadeiraOpenXRProbe.exe",
+      "arm64ec-windows/openxr_loader.dll",
+      "arm64ec-windows/MadeiraOpenXRProbe.exe"
     ],
     "required": [
       "arm64ec-windows/MadeiraOpenXRRuntime.dll",
