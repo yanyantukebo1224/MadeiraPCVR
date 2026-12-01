@@ -230,6 +230,7 @@
 		33A1199863C98CF2679931F9 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6D1BE8A3B1F0B4C1A8E2D9F0 /* Foundation.framework */; };
 		A1005C0F /* SteamWorkshopFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2005C0F /* SteamWorkshopFiles.swift */; };
 		A1005C0E /* SteamWorkshop.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2005C0E /* SteamWorkshop.swift */; };
+		F70000000000000000000001 /* VRRuntimeCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000002 /* VRRuntimeCore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -530,6 +531,7 @@
 		6D1BE8A3B1F0B4C1A8E2D9F0 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		A2005C0F /* SteamWorkshopFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteamWorkshopFiles.swift; sourceTree = "<group>"; };
 		A2005C0E /* SteamWorkshop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteamWorkshop.swift; sourceTree = "<group>"; };
+		F70000000000000000000002 /* VRRuntimeCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VRRuntimeCore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -716,6 +718,7 @@
 				A2000203 /* HardwareInput.swift */,
 				A2000281 /* Winios/WiniosCursor.c */,
 				A2000243 /* GamepadInput.swift */,
+				F70000000000000000000002 /* VRRuntimeCore.swift */,
 				A2000260 /* PadKeyboardMouse.swift */,
 				A2000F51 /* PadAssist.swift */,
 				A2000002 /* ContentView.swift */,
@@ -1181,6 +1184,7 @@
 				A1000203 /* HardwareInput.swift in Sources */,
 				A1000281 /* Winios/WiniosCursor.c in Sources */,
 				A1000243 /* GamepadInput.swift in Sources */,
+				F70000000000000000000001 /* VRRuntimeCore.swift in Sources */,
 				A1000260 /* PadKeyboardMouse.swift in Sources */,
 				A1000F51 /* PadAssist.swift in Sources */,
 				A1000002 /* ContentView.swift in Sources */,
