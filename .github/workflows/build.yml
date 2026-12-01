@@ -42,6 +42,8 @@ jobs:
         run: python3 tests/host/check-vr-runtime-integration.py
       - name: Check native stereo VR diagnostic wiring
         run: python3 tests/host/check-vr-stereo-integration.py
+      - name: Check independent OpenXR runtime bootstrap
+        run: python3 tests/host/check-openxr-runtime-bootstrap.py
       - name: Check Steam connection recovery
         if: hashFiles('tests/host/check-steam-cm-transport.py') != ''
         run: python3 tests/host/check-steam-cm-transport.py
@@ -411,3 +413,14 @@ jobs:
           if-no-files-found: error
           overwrite: true
           compression-level: 0
+
+  openxr-runtime-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure independent OpenXR runtime
+        run: cmake -S openxr-runtime -B build/openxr-runtime -DBUILD_TESTING=ON
+      - name: Build independent OpenXR runtime
+        run: cmake --build build/openxr-runtime --parallel 2
+      - name: Run OpenXR runtime smoke test
+        run: ctest --test-dir build/openxr-runtime --output-on-failure
