@@ -22,11 +22,11 @@ template.
 
 This is the loader/API bootstrap milestone only. It advertises
 `XR_MND_headless` and intentionally does **not** advertise D3D11, D3D12, Vulkan,
-or OpenGL graphics extensions. It does not yet implement swapchains, actions,
-haptics, or the iOS tracking bridge. It reports tracking as unavailable rather
-than fabricating valid head poses.
+or OpenGL graphics extensions. It does not yet implement graphics swapchains, haptics, or tracked controller
+poses. Pose actions report inactive until a tracked controller/hand pose provider
+exists. It reports tracking as unavailable rather than fabricating valid head
+poses.
 
-A Windows VR game cannot render through this milestone yet. The next required
-implementation is the iOS tracking bridge plus D3D11/D3D12 swapchain allocation,
-image acquisition/release, and local DXMT/Metal presentation. The runtime must
+A Windows VR game cannot render through this milestone yet. The next required implementation is D3D11/D3D12 swapchain allocation, image
+acquisition/release, and local DXMT/Metal presentation. The runtime must
 only advertise those graphics extensions after that path is real.
