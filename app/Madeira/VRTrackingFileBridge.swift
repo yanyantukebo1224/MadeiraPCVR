@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import simd
 
 /// Publishes the latest native tracking sample to a small file-backed ABI shared
 /// with the Windows OpenXR runtime running inside Wine in the same iOS process.
