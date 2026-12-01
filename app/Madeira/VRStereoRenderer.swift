@@ -184,7 +184,7 @@ final class VRStereoRenderer {
 
         command.encodeWaitForEvent(sharedEvent, value: frame.sharedEventValue)
 
-        let activeHandles = Set(frame.eyes.map(\\.textureHandle))
+        let activeHandles = Set(frame.eyes.map(\.textureHandle))
         gameTextureCache = gameTextureCache.filter { activeHandles.contains($0.key) }
         gameTextureViewCache = gameTextureViewCache.filter { key, _ in
             activeHandles.contains { key.hasPrefix(String($0) + ":") }
