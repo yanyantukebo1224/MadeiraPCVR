@@ -18,6 +18,7 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -351,8 +352,13 @@ bool writeCompositorFrame(const MadeiraCompositorFrame &source) {
         return WriteFile(file, data, size, &written, nullptr) && written == size;
     };
 
+    static std::atomic<uint32_t> commitSequence{0};
     MadeiraCompositorFrame frame = source;
-    const uint32_t committed = (frame.sequence & ~1u) + 2u;
+    uint32_t committed = commitSequence.fetch_add(2, std::memory_order_relaxed) + 2u;
+    if (committed == 0) {
+        commitSequence.store(2, std::memory_order_relaxed);
+        committed = 2;
+    }
     const uint32_t writing = committed - 1u;
     frame.sequence = writing;
     frame.sequenceEnd = writing;
