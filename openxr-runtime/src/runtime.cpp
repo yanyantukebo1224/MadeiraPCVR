@@ -543,14 +543,6 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetInstanceProcAddr(
     PFN_xrVoidFunction *function
 );
 
-XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateInstanceVersion(
-    uint32_t *apiVersion
-) {
-    if (!apiVersion) return XR_ERROR_VALIDATION_FAILURE;
-    *apiVersion = kRuntimeApiVersion;
-    return XR_SUCCESS;
-}
-
 XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateInstanceExtensionProperties(
     const char *layerName,
     uint32_t propertyCapacityInput,
@@ -1824,7 +1816,6 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetInstanceProcAddr(
     }
 
     MADEIRA_XR_PROC(xrGetInstanceProcAddr)
-    MADEIRA_XR_PROC(xrEnumerateInstanceVersion)
     MADEIRA_XR_PROC(xrEnumerateInstanceExtensionProperties)
     MADEIRA_XR_PROC(xrCreateInstance)
     MADEIRA_XR_PROC(xrGetInstanceProperties)
