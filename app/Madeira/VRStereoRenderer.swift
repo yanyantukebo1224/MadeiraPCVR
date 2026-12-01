@@ -142,7 +142,7 @@ final class VRStereoRenderer {
               let left = resolveGameTexture(frame.eyes[0]),
               let right = resolveGameTexture(frame.eyes[1]) else { return }
 
-        let activeHandles = Set(frame.eyes.map(\\.textureHandle))
+        let activeHandles = Set(frame.eyes.map(\.textureHandle))
         gameTextureCache = gameTextureCache.filter { activeHandles.contains($0.key) }
         gameTextureViewCache = gameTextureViewCache.filter { key, _ in
             activeHandles.contains { key.hasPrefix(String($0) + ":") }
