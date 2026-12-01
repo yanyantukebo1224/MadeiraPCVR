@@ -15,6 +15,7 @@ struct VRCompositorEyeFrame {
 struct VRCompositorFrame {
     let sequence: UInt64
     let isActive: Bool
+    let runtimeRestarted: Bool
     let displayTime: Int64
     let sharedEventHandle: UInt64
     let sharedEventValue: UInt64
@@ -34,6 +35,8 @@ final class VRCompositorFrameBridge {
     private var lastPresentedSequence: UInt64 = 0
     private var lastSeenSequence: UInt64 = 0
     private var inFlightSequence: UInt64 = 0
+    private var lastObservedSequence: UInt64 = 0
+    private var lastObservedDisplayTime: Int64 = 0
 
     private init() {}
 
@@ -100,16 +103,29 @@ final class VRCompositorFrameBridge {
               sequenceAfter == Self.u64(bytes, 196),
               Self.u32(bytes, 0) == 0x4D565246,
               Self.u32(bytes, 4) == 1,
-              sequenceAfter != lastPresentedSequence,
-              sequenceAfter != lastSeenSequence,
               inFlightSequence == 0 else { return nil }
+
+        let packetDisplayTime = Int64(bitPattern: Self.u64(bytes, 20))
+        let runtimeRestarted = lastObservedSequence != 0 &&
+            (sequenceAfter < lastObservedSequence ||
+             (sequenceAfter == lastObservedSequence && packetDisplayTime > lastObservedDisplayTime))
+        if runtimeRestarted {
+            lastPresentedSequence = 0
+            lastSeenSequence = 0
+        }
+        lastObservedSequence = sequenceAfter
+        lastObservedDisplayTime = packetDisplayTime
+
+        guard sequenceAfter != lastPresentedSequence,
+              sequenceAfter != lastSeenSequence else { return nil }
         let flags = Self.u32(bytes, 16)
         if flags == 0 {
             lastSeenSequence = sequenceAfter
             return VRCompositorFrame(
                 sequence: sequenceAfter,
                 isActive: false,
-                displayTime: Int64(bitPattern: Self.u64(bytes, 20)),
+                runtimeRestarted: runtimeRestarted,
+                displayTime: packetDisplayTime,
                 sharedEventHandle: 0,
                 sharedEventValue: 0,
                 eyes: []
@@ -159,7 +175,8 @@ final class VRCompositorFrameBridge {
         return VRCompositorFrame(
             sequence: sequenceAfter,
             isActive: true,
-            displayTime: Int64(bitPattern: Self.u64(bytes, 20)),
+            runtimeRestarted: runtimeRestarted,
+            displayTime: packetDisplayTime,
             sharedEventHandle: Self.u64(bytes, 36),
             sharedEventValue: Self.u64(bytes, 44),
             eyes: eyes
