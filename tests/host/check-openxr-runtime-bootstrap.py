@@ -49,6 +49,8 @@ assert "ID3D11Device" in runtime and "CreateTexture2D" in runtime
 assert "xrGetD3D11GraphicsRequirementsKHR" in runtime
 assert "IDXGIFactory1" in runtime and "D3D_FEATURE_LEVEL_11_0" in runtime
 assert "D3D11_QUERY_EVENT" in runtime
+assert "openxr-d3d11-smoke:" in (ROOT / ".github/workflows/build.yml").read_text()
+assert "runD3D11SwapchainSmoke" in smoke
 assert "runD3D11SwapchainSmoke" in smoke
 assert "MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW" in readme
 assert "XR_FALSE" in runtime and "trackingProperties.orientationTracking" in runtime
