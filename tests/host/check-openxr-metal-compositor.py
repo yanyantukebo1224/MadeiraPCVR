@@ -104,4 +104,7 @@ assert "VRCompositorFrameBridge.swift in Sources" in project
 assert "apply --check" in patch_apply
 assert "build/dxmt-patches/apply.sh" in windows_build
 assert "Check native OpenXR Metal compositor bridge" in workflow
+assert "openxr_loader.dll" in (ROOT / "build/openxr-runtime/build.sh").read_text()
+assert "openxr_loader.dll" in (ROOT / "tools/build/runtime-components.json").read_text()
+assert "add_subdirectory" in (ROOT / "openxr-runtime/CMakeLists.txt").read_text()
 print("Native OpenXR Metal compositor bridge checks passed.")
