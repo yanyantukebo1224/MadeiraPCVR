@@ -52,12 +52,20 @@ T load(PFN_xrGetInstanceProcAddr gipa, XrInstance instance, const char *name) {
 #if defined(_WIN32)
 static int runD3D11SwapchainSmoke() {
     _putenv_s("MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW", "1");
+    IDXGIFactory1 *factory = nullptr;
+    IDXGIAdapter1 *adapter = nullptr;
+    if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1),
+                                  reinterpret_cast<void **>(&factory))) ||
+        !factory) return 40;
+    if (FAILED(factory->EnumAdapters1(0, &adapter)) || !adapter) return 40;
+    factory->Release();
     ID3D11Device *device = nullptr;
     ID3D11DeviceContext *context = nullptr;
     D3D_FEATURE_LEVEL featureLevel{};
-    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
+    if (FAILED(D3D11CreateDevice(adapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0,
                                  nullptr, 0, D3D11_SDK_VERSION,
                                  &device, &featureLevel, &context))) return 40;
+    adapter->Release();
 
     XrNegotiateLoaderInfo loader{};
     loader.structType = XR_LOADER_INTERFACE_STRUCT_LOADER_INFO;
