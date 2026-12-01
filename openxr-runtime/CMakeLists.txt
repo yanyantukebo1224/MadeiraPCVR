@@ -50,7 +50,7 @@ if(WIN32)
     # loader/runtime/D3D11 projection path. The ARM64EC packaging build keeps
     # BUILD_TESTING=OFF and compiles its probe with the dedicated llvm-mingw
     # toolchain in build/openxr-runtime/build.sh.
-    add_executable(MadeiraOpenXRProbe ../tests/openxr-smoke-game/main.cpp)
+    add_executable(MadeiraOpenXRProbe EXCLUDE_FROM_ALL ../tests/openxr-smoke-game/main.cpp)
     target_include_directories(MadeiraOpenXRProbe PRIVATE
         "${openxr_sdk_SOURCE_DIR}/include"
     )
