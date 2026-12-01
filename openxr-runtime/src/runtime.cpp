@@ -5,11 +5,19 @@
 #include <openxr/openxr_loader_negotiation.h>
 
 #include <chrono>
+#include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <fstream>
 #include <mutex>
 #include <new>
 #include <vector>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 #if defined(_WIN32)
 #define MADEIRA_EXPORT extern "C" __declspec(dllexport)
@@ -21,6 +29,76 @@ namespace {
 
 constexpr XrSystemId kSystemId = 1;
 constexpr XrTime kFramePeriod = 11'111'111; // 90 Hz in OpenXR nanoseconds.
+
+#pragma pack(push, 1)
+struct MadeiraTrackingFrame {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t sequence;
+    uint32_t flags;
+    int64_t timestampNs;
+    float position[3];
+    float orientation[4]; // x, y, z, w
+};
+#pragma pack(pop)
+
+constexpr uint32_t kTrackingMagic = 0x4D565231; // "MVR1"
+
+bool readTrackingFrame(MadeiraTrackingFrame *frame) {
+    if (!frame) return false;
+#if defined(_WIN32)
+    char path[1024]{};
+    const DWORD length = GetEnvironmentVariableA("MADEIRA_VR_TRACKING_FILE", path, sizeof(path));
+    if (length == 0 || length >= sizeof(path)) return false;
+    HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    DWORD bytesRead = 0;
+    const BOOL ok = ReadFile(file, frame, sizeof(*frame), &bytesRead, nullptr);
+    CloseHandle(file);
+    return ok && bytesRead == sizeof(*frame) && frame->magic == kTrackingMagic &&
+           frame->version == 1 && (frame->flags & 1u) != 0;
+#else
+    const char *path = std::getenv("MADEIRA_VR_TRACKING_FILE");
+    if (!path || !*path) return false;
+    std::ifstream file(path, std::ios::binary);
+    if (!file.read(reinterpret_cast<char *>(frame), sizeof(*frame))) return false;
+    return frame->magic == kTrackingMagic && frame->version == 1 && (frame->flags & 1u) != 0;
+#endif
+}
+
+bool trackingBridgeConfigured() {
+#if defined(_WIN32)
+    return GetEnvironmentVariableA("MADEIRA_VR_TRACKING_FILE", nullptr, 0) > 0;
+#else
+    const char *path = std::getenv("MADEIRA_VR_TRACKING_FILE");
+    return path && *path;
+#endif
+}
+
+XrVector3f rotateVector(const XrQuaternionf &q, const XrVector3f &v) {
+    const XrVector3f qv{q.x, q.y, q.z};
+    const XrVector3f t{
+        2.0f * (qv.y * v.z - qv.z * v.y),
+        2.0f * (qv.z * v.x - qv.x * v.z),
+        2.0f * (qv.x * v.y - qv.y * v.x)
+    };
+    return {
+        v.x + q.w * t.x + (qv.y * t.z - qv.z * t.y),
+        v.y + q.w * t.y + (qv.z * t.x - qv.x * t.z),
+        v.z + q.w * t.z + (qv.x * t.y - qv.y * t.x)
+    };
+}
+
+XrPosef headPoseFromFrame(const MadeiraTrackingFrame &frame) {
+    XrPosef pose{};
+    pose.orientation = {
+        frame.orientation[0], frame.orientation[1],
+        frame.orientation[2], frame.orientation[3]
+    };
+    pose.position = {frame.position[0], frame.position[1], frame.position[2]};
+    return pose;
+}
 
 struct InstanceState {
     bool headlessEnabled = false;
@@ -179,8 +257,9 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetSystemProperties(
     properties->graphicsProperties.maxSwapchainImageWidth = 0;
     properties->graphicsProperties.maxSwapchainImageHeight = 0;
     properties->graphicsProperties.maxLayerCount = 0;
-    properties->trackingProperties.orientationTracking = XR_FALSE;
-    properties->trackingProperties.positionTracking = XR_FALSE;
+    const XrBool32 trackingSupported = trackingBridgeConfigured() ? XR_TRUE : XR_FALSE;
+    properties->trackingProperties.orientationTracking = trackingSupported;
+    properties->trackingProperties.positionTracking = trackingSupported;
     return XR_SUCCESS;
 }
 
@@ -374,15 +453,28 @@ XRAPI_ATTR XrResult XRAPI_CALL xrLocateViews(
     if (locateInfo->space == XR_NULL_HANDLE) return XR_ERROR_HANDLE_INVALID;
 
     *count = 2;
-    viewState->viewStateFlags = 0; // No tracking data is claimed by the headless bootstrap.
+    MadeiraTrackingFrame tracking{};
+    const bool hasTracking = readTrackingFrame(&tracking);
+    viewState->viewStateFlags = hasTracking
+        ? (XR_VIEW_STATE_ORIENTATION_VALID_BIT | XR_VIEW_STATE_POSITION_VALID_BIT |
+           XR_VIEW_STATE_ORIENTATION_TRACKED_BIT | XR_VIEW_STATE_POSITION_TRACKED_BIT)
+        : 0;
     if (capacity == 0) return XR_SUCCESS;
     if (!views) return XR_ERROR_VALIDATION_FAILURE;
     if (capacity < 2) return XR_ERROR_SIZE_INSUFFICIENT;
 
+    const XrPosef head = hasTracking ? headPoseFromFrame(tracking)
+                                    : XrPosef{{0, 0, 0, 1}, {0, 0, 0}};
     for (uint32_t i = 0; i < 2; ++i) {
         if (views[i].type != XR_TYPE_VIEW) return XR_ERROR_VALIDATION_FAILURE;
-        views[i].pose.orientation = {0, 0, 0, 1};
-        views[i].pose.position = {i == 0 ? -0.032f : 0.032f, 0, 0};
+        views[i].pose.orientation = head.orientation;
+        const XrVector3f eyeOffset = rotateVector(
+            head.orientation, XrVector3f{i == 0 ? -0.032f : 0.032f, 0, 0});
+        views[i].pose.position = {
+            head.position.x + eyeOffset.x,
+            head.position.y + eyeOffset.y,
+            head.position.z + eyeOffset.z
+        };
         views[i].fov = {-0.7853982f, 0.7853982f, 0.7853982f, -0.7853982f};
     }
     return XR_SUCCESS;
@@ -423,8 +515,19 @@ XRAPI_ATTR XrResult XRAPI_CALL xrLocateSpace(
     auto *base = spaceState(baseSpace);
     if (source->session != base->session) return XR_ERROR_HANDLE_INVALID;
     if (time <= 0) return XR_ERROR_TIME_INVALID;
-    location->locationFlags = 0; // Tracking bridge will set validity/tracked flags.
+    location->locationFlags = 0;
     location->pose = source->poseInReferenceSpace;
+    if (source->type == XR_REFERENCE_SPACE_TYPE_VIEW) {
+        MadeiraTrackingFrame tracking{};
+        if (readTrackingFrame(&tracking)) {
+            location->pose = headPoseFromFrame(tracking);
+            location->locationFlags =
+                XR_SPACE_LOCATION_ORIENTATION_VALID_BIT |
+                XR_SPACE_LOCATION_POSITION_VALID_BIT |
+                XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT |
+                XR_SPACE_LOCATION_POSITION_TRACKED_BIT;
+        }
+    }
     return XR_SUCCESS;
 }
 
