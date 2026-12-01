@@ -1124,13 +1124,14 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(
             if (!finite(pose.position.x) || !finite(pose.position.y) ||
                 !finite(pose.position.z) || !finite(pose.orientation.x) ||
                 !finite(pose.orientation.y) || !finite(pose.orientation.z) ||
-                !finite(pose.orientation.w) || poseNorm < 0.5f || poseNorm > 1.5f ||
-                !finite(fov.angleLeft) || !finite(fov.angleRight) ||
+                !finite(pose.orientation.w) || poseNorm < 0.5f || poseNorm > 1.5f)
+                return XR_ERROR_POSE_INVALID;
+            if (!finite(fov.angleLeft) || !finite(fov.angleRight) ||
                 !finite(fov.angleUp) || !finite(fov.angleDown) ||
                 fov.angleLeft >= fov.angleRight || fov.angleDown >= fov.angleUp ||
                 fov.angleLeft <= -1.5708f || fov.angleRight >= 1.5708f ||
                 fov.angleDown <= -1.5708f || fov.angleUp >= 1.5708f)
-                return XR_ERROR_POSE_INVALID;
+                return XR_ERROR_LAYER_INVALID;
             auto *swapchain = reinterpret_cast<SwapchainState *>(view.subImage.swapchain);
             if (!swapchain || swapchain->session != state ||
                 std::find(state->swapchains.begin(), state->swapchains.end(), swapchain) ==
