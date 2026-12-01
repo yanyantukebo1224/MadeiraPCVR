@@ -32,8 +32,15 @@ for p in "${patches[@]}"; do
     elif git -C "$S" apply --check "$p" 2>/dev/null; then
         git -C "$S" apply "$p"
         echo "dxmt-patches: applied $(basename "$p")"
+    elif command -v patch >/dev/null 2>&1 && patch --directory="$S" --strip=1 --dry-run --silent < "$p"; then
+        # Some Git versions reject a valid context-only end-of-file hunk
+        # against the pinned DXMT checkout. GNU/BSD patch can apply that hunk
+        # without changing its contents or the submodule commit.
+        patch --directory="$S" --strip=1 --silent < "$p"
+        echo "dxmt-patches: applied $(basename "$p") with patch fallback"
     else
         echo "dxmt-patches: $(basename "$p") does not apply on dxmt $(git -C "$S" rev-parse --short HEAD)" >&2
+        git -C "$S" apply --verbose --check "$p" || true
         exit 1
     fi
 done
