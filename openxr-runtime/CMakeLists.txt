@@ -25,6 +25,7 @@ set_target_properties(MadeiraOpenXRRuntime PROPERTIES
 )
 
 if(WIN32)
+    target_link_libraries(MadeiraOpenXRRuntime PRIVATE d3d11 dxgi)
     set_target_properties(MadeiraOpenXRRuntime PROPERTIES PREFIX "")
 endif()
 
