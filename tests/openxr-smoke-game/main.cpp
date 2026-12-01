@@ -152,7 +152,7 @@ int main() {
             "Madeira", XR_MAX_ENGINE_NAME_SIZE - 1);
     instanceInfo.applicationInfo.applicationVersion = 1;
     instanceInfo.applicationInfo.engineVersion = 1;
-    instanceInfo.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 34);
+    instanceInfo.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 1, 0);
     instanceInfo.enabledExtensionCount = 1;
     instanceInfo.enabledExtensionNames = enabledExtensions;
 
