@@ -129,8 +129,17 @@ static int runD3D11SwapchainSmoke() {
     auto enumerateVersion = load<PFN_MadeiraEnumerateInstanceVersion>(
         gipa, XR_NULL_HANDLE, "xrEnumerateInstanceVersion");
     uint32_t runtimeApiVersion = 0;
-    if (!enumerateVersion || XR_FAILED(enumerateVersion(&runtimeApiVersion)) ||
-        runtimeApiVersion != XR_MAKE_VERSION(1, 1, 0)) return 6;
+    if (!enumerateVersion) {
+        std::cerr << "D3D11 smoke: xrEnumerateInstanceVersion was not returned by GIPA\\n";
+        return 6;
+    }
+    const XrResult versionResult = enumerateVersion(&runtimeApiVersion);
+    if (XR_FAILED(versionResult) || runtimeApiVersion != XR_MAKE_VERSION(1, 1, 0)) {
+        std::cerr << "D3D11 smoke: version query result=" << versionResult
+                  << " apiVersion=0x" << std::hex << runtimeApiVersion
+                  << " expected=0x" << XR_MAKE_VERSION(1, 1, 0) << std::dec << std::endl;
+        return 6;
+    }
     auto enumerateExtensions = load<PFN_xrEnumerateInstanceExtensionProperties>(
         gipa, XR_NULL_HANDLE, "xrEnumerateInstanceExtensionProperties");
     auto createInstance = load<PFN_xrCreateInstance>(gipa, XR_NULL_HANDLE, "xrCreateInstance");
