@@ -75,6 +75,8 @@
 	<true/>
 	<key>MadeiraSigningAccountVersion</key>
 	<integer>1</integer>
+	<key>NSCameraUsageDescription</key>
+	<string>Madeira uses the camera for local ARKit head and hand tracking in native iPhone VR mode. Camera frames are processed on this device and are not streamed to a PC.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_remotepairing-pairable-host._tcp</string>
