@@ -1,0 +1,73 @@
+import SwiftUI
+import UIKit
+
+private struct VRStereoSurface: UIViewRepresentable {
+    func makeUIView(context: Context) -> VRDiagnosticMetalView {
+        let view = VRDiagnosticMetalView(frame: .zero)
+        view.start()
+        return view
+    }
+
+    func updateUIView(_ uiView: VRDiagnosticMetalView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: VRDiagnosticMetalView, coordinator: ()) {
+        uiView.stop()
+    }
+}
+
+/// Internal diagnostic screen opened with madeira://vr-test.
+/// The SBS output is intended for a simple phone viewer and is not a calibrated headset profile.
+struct VRTestScreen: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VRStereoSurface()
+                .ignoresSafeArea()
+
+            VStack(spacing: 12) {
+                HStack {
+                    Button("閉じる") { dismiss() }
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(.ultraThinMaterial, in: Capsule())
+
+                    Spacer()
+
+                    Button("正面を再設定") {
+                        VRRuntimeSession.shared.recenter()
+                    }
+                    .font(.system(size: 15, weight: .semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(.ultraThinMaterial, in: Capsule())
+                }
+
+                Spacer()
+
+                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                    VStack(spacing: 4) {
+                        Text(VRRuntimeSession.shared.isTrackingAvailable ? "ARKit 6DoF: TRACKING" : "ARKit 6DoF: WAITING")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        if let error = VRRuntimeSession.shared.lastTrackingError {
+                            Text(error)
+                                .font(.system(size: 10, design: .monospaced))
+                                .lineLimit(2)
+                        } else {
+                            Text("左右眼 Metal 診断表示 / OpenXRゲーム描画とは別系統")
+                                .font(.system(size: 10, design: .monospaced))
+                        }
+                    }
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(10)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                }
+            }
+            .padding()
+        }
+        .preferredColorScheme(.dark)
+        .statusBarHidden()
+    }
+}
