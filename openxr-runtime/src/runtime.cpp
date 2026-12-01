@@ -50,6 +50,8 @@
 namespace {
 
 constexpr XrSystemId kSystemId = 1;
+// Keep the loader negotiation and xrEnumerateInstanceVersion contract identical.
+constexpr XrVersion kRuntimeApiVersion = XR_MAKE_VERSION(1, 0, 34);
 constexpr XrTime kFramePeriod = 16'666'667; // 60 Hz: iPhone16e's native display cadence.
 
 #pragma pack(push, 1)
@@ -545,7 +547,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateInstanceVersion(
     uint32_t *apiVersion
 ) {
     if (!apiVersion) return XR_ERROR_VALIDATION_FAILURE;
-    *apiVersion = XR_MAKE_VERSION(1, 1, 0);
+    *apiVersion = kRuntimeApiVersion;
     return XR_SUCCESS;
 }
 
@@ -1891,7 +1893,7 @@ MADEIRA_EXPORT XrResult XRAPI_CALL xrNegotiateLoaderRuntimeInterface(
         return XR_ERROR_INITIALIZATION_FAILED;
 
     constexpr uint32_t interfaceVersion = 1;
-    constexpr XrVersion apiVersion = XR_MAKE_VERSION(1, 0, 34);
+    constexpr XrVersion apiVersion = kRuntimeApiVersion;
     if (loaderInfo->minInterfaceVersion > interfaceVersion ||
         loaderInfo->maxInterfaceVersion < interfaceVersion ||
         loaderInfo->minApiVersion > apiVersion ||
