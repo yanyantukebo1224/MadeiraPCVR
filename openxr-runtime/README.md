@@ -22,7 +22,7 @@ This is a serious integration prototype, **not yet a validated game-test build**
 
 - Graphics: D3D11 through the patched Madeira DXMT DLL only.
 - Projection: one XrCompositionLayerProjection, exactly two views, opaque blend mode, single-sample RGBA8/BGRA8 swapchain textures, array size up to two.
-- The Windows system-D3D11 adapter smoke test validates the D3D11 binding, swapchain image-ring ownership and frame lifecycle. A separate CI job checks that the DXMT patch applies cleanly to the exact pinned submodule source. Neither check validates the custom DXMT Metal-handle export at runtime.
+- The Windows system-D3D11 adapter smoke test validates the D3D11 binding, swapchain image-ring ownership, frame lifecycle, two-view projection packet layout and ACK backpressure. Its fake Metal handles and ACK provider are compiled only when BUILD_TESTING=ON; the shipping ARM64EC build explicitly uses BUILD_TESTING=OFF. A separate CI job checks that the DXMT patch applies cleanly to the exact pinned submodule source. These checks validate the OpenXR/runtime side but do not validate the custom DXMT Metal-handle export on an Apple GPU.
 - The iOS SBS surface is currently a direct eye-image compositor. Lens distortion, headset-specific optics, late pose reprojection, depth layers, quad layers, haptics, tracked controller poses and articulated hand tracking are not implemented.
 - D3D12 graphics binding and non-D3D11 graphics APIs are not implemented.
 - A game must use the OpenXR D3D11 runtime and render into the runtime's swapchain. A conventional desktop window is not converted into VR.
