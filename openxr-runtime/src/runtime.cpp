@@ -600,6 +600,20 @@ XRAPI_ATTR XrResult XRAPI_CALL xrLocateViews(
     return XR_SUCCESS;
 }
 
+XRAPI_ATTR XrResult XRAPI_CALL xrGetReferenceSpaceBoundsRect(
+    XrSession session,
+    XrReferenceSpaceType referenceSpaceType,
+    XrExtent2Df *bounds
+) {
+    if (!session || !bounds) return XR_ERROR_VALIDATION_FAILURE;
+    if (!sessionState(session)->running) return XR_ERROR_SESSION_NOT_RUNNING;
+    if (referenceSpaceType != XR_REFERENCE_SPACE_TYPE_STAGE)
+        return XR_ERROR_REFERENCE_SPACE_UNSUPPORTED;
+    bounds->width = 0;
+    bounds->height = 0;
+    return XR_ERROR_SPACE_BOUNDS_UNAVAILABLE;
+}
+
 XRAPI_ATTR XrResult XRAPI_CALL xrCreateReferenceSpace(
     XrSession session,
     const XrReferenceSpaceCreateInfo *createInfo,
@@ -811,7 +825,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrAttachSessionActionSets(
         return XR_ERROR_VALIDATION_FAILURE;
     auto *owner = sessionState(session);
     if (!owner->actionSets.empty()) return XR_ERROR_ACTIONSETS_ALREADY_ATTACHED;
-    if (attachInfo->countActionSets > 0 && !attachInfo->actionSets)
+    if (attachInfo->countActionSets == 0 || !attachInfo->actionSets)
         return XR_ERROR_VALIDATION_FAILURE;
     for (uint32_t i = 0; i < attachInfo->countActionSets; ++i) {
         auto *set = reinterpret_cast<ActionSetState *>(attachInfo->actionSets[i]);
@@ -1078,6 +1092,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetInstanceProcAddr(
     MADEIRA_XR_PROC(xrEndFrame)
     MADEIRA_XR_PROC(xrLocateViews)
     MADEIRA_XR_PROC(xrCreateReferenceSpace)
+    MADEIRA_XR_PROC(xrGetReferenceSpaceBoundsRect)
     MADEIRA_XR_PROC(xrCreateActionSpace)
     MADEIRA_XR_PROC(xrLocateSpace)
     MADEIRA_XR_PROC(xrDestroySpace)
