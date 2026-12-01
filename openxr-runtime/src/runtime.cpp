@@ -267,6 +267,7 @@ struct SessionState {
     bool frameBegun = false;
     XrTime predictedDisplayTime = 0;
     XrTime lastSyncTime = 0;
+    XrTime lastCompositorAckTime = 0;
     std::vector<ActionSetState *> actionSets;
 };
 
@@ -338,7 +339,7 @@ bool compositorAckWaitAvailable() {
     return module && GetProcAddress(module, "madeira_dxmt_wait_for_compositor_ack") != nullptr;
 }
 
-bool writeCompositorFrame(const MadeiraCompositorFrame &source, uint64_t *publishedSequence = nullptr) {
+bool writeCompositorFrame(const MadeiraCompositorFrame &source) {
     char path[1024]{};
     const DWORD length = GetEnvironmentVariableA("MADEIRA_VR_COMPOSITOR_FILE",
                                                    path, sizeof(path));
@@ -370,7 +371,6 @@ bool writeCompositorFrame(const MadeiraCompositorFrame &source, uint64_t *publis
     ok = ok && writeAt(0, &frame, sizeof(frame));
     ok = ok && writeAt(offsetof(MadeiraCompositorFrame, sequence), &committed, sizeof(committed));
     ok = ok && writeAt(offsetof(MadeiraCompositorFrame, sequenceEnd), &committed, sizeof(committed));
-    if (ok && publishedSequence) *publishedSequence = committed;
     CloseHandle(file);
     return ok;
 }
@@ -1074,6 +1074,10 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(
     if (endInfo->layerCount > 1 || (endInfo->layerCount && !endInfo->layers))
         return XR_ERROR_LAYER_INVALID;
 #if defined(_WIN32)
+    if (endInfo->layerCount == 1 && endInfo->displayTime <= state->lastCompositorAckTime)
+        return XR_ERROR_TIME_INVALID;
+#endif
+#if defined(_WIN32)
     MadeiraCompositorFrame frame{};
     frame.magic = kCompositorMagic;
     frame.version = 1;
@@ -1153,13 +1157,13 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(
         frame.flags = 1;
         frame.viewCount = 2;
     }
-    uint64_t publishedSequence = 0;
-    if (!writeCompositorFrame(frame, endInfo->layerCount == 1 ? &publishedSequence : nullptr) &&
-        endInfo->layerCount != 0)
+    if (!writeCompositorFrame(frame) && endInfo->layerCount != 0)
         return XR_ERROR_RUNTIME_FAILURE;
     if (endInfo->layerCount == 1) {
+        state->lastCompositorAckTime = endInfo->displayTime;
+        const uint64_t ackValue = static_cast<uint64_t>(endInfo->displayTime);
         for (uint32_t eye = 0; eye < 2; ++eye)
-            usedSwapchains[eye]->compositorAckValues[usedImages[eye]] = publishedSequence;
+            usedSwapchains[eye]->compositorAckValues[usedImages[eye]] = ackValue;
     }
     for (auto *swapchain : state->swapchains)
         swapchain->lastReleasedImage = UINT32_MAX;
