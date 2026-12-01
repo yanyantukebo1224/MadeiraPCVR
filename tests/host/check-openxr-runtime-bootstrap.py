@@ -40,6 +40,15 @@ for token in (
     assert token in runtime, f"OpenXR runtime missing {token}"
 
 assert "XR_MND_HEADLESS_EXTENSION_NAME" in runtime
+assert "xrEnumerateSwapchainFormats" in runtime
+assert "xrCreateSwapchain" in runtime and "xrEnumerateSwapchainImages" in runtime
+assert "xrAcquireSwapchainImage" in runtime and "xrWaitSwapchainImage" in runtime
+assert "xrReleaseSwapchainImage" in runtime and "xrDestroySwapchain" in runtime
+assert "XR_KHR_D3D11_ENABLE_EXTENSION_NAME" in runtime
+assert "ID3D11Device" in runtime and "CreateTexture2D" in runtime
+assert "D3D11_QUERY_EVENT" in runtime
+assert "runD3D11SwapchainSmoke" in smoke
+assert "MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW" in readme
 assert "XR_FALSE" in runtime and "trackingProperties.orientationTracking" in runtime
 assert "XR_ERROR_GRAPHICS_DEVICE_INVALID" in runtime
 assert "leftButtons" in runtime and "rightThumbY" in runtime
