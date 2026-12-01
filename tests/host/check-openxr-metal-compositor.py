@@ -131,13 +131,10 @@ for token in ("held[3]", "XR_ERROR_CALL_ORDER_INVALID", "XR_TYPE_FRAME_WAIT_INFO
     assert token in smoke, f"Windows D3D11 smoke test missing {token}"
 assert "openxr_loader.dll" in (ROOT / "build/openxr-runtime/build.sh").read_text()
 assert "openxr_loader.dll" in (ROOT / "tools/build/runtime-components.json").read_text()
-workflow_text = (ROOT / ".github/workflows/build.yml").read_text()
-assert "openxr-runtime" in workflow_text
-assert '["dock","windows","openxr-runtime","mesa-d3d12","vulkan-pe"]' in workflow_text
+assert "openxr-runtime" in workflow
+assert '["dock","windows","openxr-runtime","mesa-d3d12","vulkan-pe"]' in workflow
 assert "MadeiraOpenXRProbe.exe" in (ROOT / "build/openxr-runtime/build.sh").read_text()
 assert "MadeiraOpenXRProbe.exe" in (ROOT / "tools/build/runtime-components.json").read_text()
-content_view = (ROOT / "app/Madeira/ContentView.swift").read_text()
-vr_screen = (ROOT / "app/Madeira/VRTestScreen.swift").read_text()
 assert "OpenXR D3D11 stereo probe" in content_view
 assert "openXRProbePending" in content_view
 assert "VRTestScreen(onReady:" in content_view
