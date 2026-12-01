@@ -29,6 +29,11 @@ cmake --build "$BUILD" --parallel "${JOBS:-8}"
   echo "ERROR: OpenXR runtime DLL was not produced" >&2
   exit 1
 }
+[[ -s "$BUILD/openxr_loader.dll" ]] || {
+  echo "ERROR: OpenXR loader DLL was not produced" >&2
+  exit 1
+}
 mkdir -p "$DEST"
 cp "$BUILD/MadeiraOpenXRRuntime.dll" "$DEST/MadeiraOpenXRRuntime.dll"
+cp "$BUILD/openxr_loader.dll" "$DEST/openxr_loader.dll"
 cp "$ROOT/openxr-runtime/runtime_manifest.json" "$DEST/MadeiraOpenXRRuntime.json"
