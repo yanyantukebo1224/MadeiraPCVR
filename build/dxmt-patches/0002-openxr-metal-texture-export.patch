@@ -53,13 +53,13 @@ diff --git a/src/d3d11/d3d11_texture_device.cpp b/src/d3d11/d3d11_texture_device
 diff --git a/src/d3d11/d3d11.def b/src/d3d11/d3d11.def
 --- a/src/d3d11/d3d11.def
 +++ b/src/d3d11/d3d11.def
-@@ -1,7 +1,9 @@
+@@ -1,6 +1,9 @@
  LIBRARY D3D11.DLL
  EXPORTS  
      D3D11CoreCreateDevice @18
      D3D11CreateDevice @22
      D3D11CreateDeviceAndSwapChain @23
      D3D11On12CreateDevice @24
-     madeira_dxmt_get_metal_texture_handle
++    madeira_dxmt_get_metal_texture_handle
 +    madeira_dxmt_get_shared_event_info
 +    madeira_dxmt_wait_for_compositor_ack
