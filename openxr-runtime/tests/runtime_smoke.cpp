@@ -329,7 +329,7 @@ static int runD3D11SwapchainSmoke() {
     auto getAckWaitValue = runtimeModule ? reinterpret_cast<AckWaitValueFn>(
         GetProcAddress(runtimeModule, "MadeiraOpenXRTestGetAckWaitValue")) : nullptr;
     if (!getAckWaitCount || getAckWaitCount() != 1 || !getAckWaitValue ||
-        getAckWaitValue() != static_cast<uint64_t>(projectionState.predictedDisplayTime))
+        getAckWaitValue() != packet.sequence)
         return 73;
 
     if (XR_FAILED(destroySpace(localSpace))) return 74;
