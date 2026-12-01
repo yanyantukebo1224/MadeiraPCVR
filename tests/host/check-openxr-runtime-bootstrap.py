@@ -52,7 +52,7 @@ assert "D3D11_QUERY_EVENT" in runtime
 assert "NOMINMAX" in runtime
 assert "D3D11_ASYNC_GETDATA_DONOTFLUSH" not in runtime
 assert "MadeiraCompositorFrame" in runtime
-assert "sizeof(MadeiraCompositorFrame) == 196" in runtime
+assert "sizeof(MadeiraCompositorFrame) == 204" in runtime
 assert "nativeMetalTextureHandle" in runtime
 assert "nativeSharedEventInfo" in runtime
 assert "waitForCompositorAck" in runtime
