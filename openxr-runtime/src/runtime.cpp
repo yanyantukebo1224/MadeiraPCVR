@@ -237,9 +237,9 @@ struct SwapchainState {
     std::vector<ID3D11Texture2D *> images;
     std::vector<ID3D11Query *> completionQueries;
     std::vector<uint8_t> imageStates; // 0 free, 1 acquired, 2 waited
+    std::vector<bool> hasCompletionQueries;
+    std::deque<uint32_t> acquiredOrder;
     uint32_t nextImage = 0;
-    uint32_t lastReleasedImage = UINT32_MAX;
-    bool hasCompletionQuery = false;
 };
 
 bool d3d11SwapchainPreviewEnabled() {
@@ -512,6 +512,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
     auto *owner = instanceState(instance);
 #if defined(_WIN32)
     ID3D11Device *device = nullptr;
+    bool hasD3D11Binding = false;
     if (owner->d3d11Enabled) {
         const XrBaseInStructure *next =
             reinterpret_cast<const XrBaseInStructure *>(createInfo->next);
@@ -520,6 +521,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
                 const auto *binding =
                     reinterpret_cast<const XrGraphicsBindingD3D11KHR *>(next);
                 device = binding->device;
+                hasD3D11Binding = true;
                 break;
             }
             next = next->next;
@@ -528,6 +530,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
     } else if (!owner->headlessEnabled) {
         return XR_ERROR_GRAPHICS_DEVICE_INVALID;
     }
+    if (hasD3D11Binding && !owner->d3d11Enabled)
+        return XR_ERROR_GRAPHICS_DEVICE_INVALID;
 #else
     if (!owner->headlessEnabled) return XR_ERROR_GRAPHICS_DEVICE_INVALID;
 #endif
@@ -593,7 +597,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSwapchain(
         info->arraySize == 0 || info->arraySize > 2 || info->sampleCount != 1)
         return XR_ERROR_SWAPCHAIN_FORMAT_UNSUPPORTED;
     if ((info->usageFlags & XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT) == 0)
-        return XR_ERROR_SWAPCHAIN_USAGE_UNSUPPORTED;
+        return XR_ERROR_VALIDATION_FAILURE;
     const DXGI_FORMAT format = static_cast<DXGI_FORMAT>(info->format);
     if (format != DXGI_FORMAT_R8G8B8A8_UNORM && format != DXGI_FORMAT_B8G8R8A8_UNORM)
         return XR_ERROR_SWAPCHAIN_FORMAT_UNSUPPORTED;
@@ -641,6 +645,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSwapchain(
         state->images.push_back(texture);
         state->completionQueries.push_back(query);
         state->imageStates.push_back(0);
+        state->hasCompletionQueries.push_back(false);
     }
     owner->swapchains.push_back(state);
     *swapchain = state->handle;
@@ -672,10 +677,10 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateSwapchainImages(
     if (!images) return XR_ERROR_VALIDATION_FAILURE;
     if (capacity < *count) return XR_ERROR_SIZE_INSUFFICIENT;
     for (uint32_t i = 0; i < *count; ++i) {
-        auto *image = reinterpret_cast<XrSwapchainImageD3D11KHR *>(&images[i]);
-        if (image->type != XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR)
+        auto *typedImages = reinterpret_cast<XrSwapchainImageD3D11KHR *>(images);
+        if (typedImages[i].type != XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR)
             return XR_ERROR_VALIDATION_FAILURE;
-        image->texture = state->images[i];
+        typedImages[i].texture = state->images[i];
     }
     return XR_SUCCESS;
 }
@@ -692,6 +697,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrAcquireSwapchainImage(
         const uint32_t candidate = (state->nextImage + offset) % count;
         if (state->imageStates[candidate] == 0) {
             state->imageStates[candidate] = 1;
+            state->acquiredOrder.push_back(candidate);
             state->nextImage = (candidate + 1) % count;
             *index = candidate;
             return XR_SUCCESS;
@@ -706,12 +712,12 @@ XRAPI_ATTR XrResult XRAPI_CALL xrWaitSwapchainImage(
     if (!swapchain || !info || info->type != XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO)
         return XR_ERROR_VALIDATION_FAILURE;
     auto *state = reinterpret_cast<SwapchainState *>(swapchain);
-    auto acquired = std::find(state->imageStates.begin(), state->imageStates.end(), 1);
-    if (acquired == state->imageStates.end()) return XR_ERROR_CALL_ORDER_INVALID;
-    const uint32_t index = static_cast<uint32_t>(acquired - state->imageStates.begin());
-    if (state->lastReleasedImage == index) {
+    if (state->acquiredOrder.empty()) return XR_ERROR_CALL_ORDER_INVALID;
+    const uint32_t index = state->acquiredOrder.front();
+    if (state->imageStates[index] != 1) return XR_ERROR_CALL_ORDER_INVALID;
+    if (state->hasCompletionQueries[index]) {
         const ULONGLONG start = GetTickCount64();
-        while (state->hasCompletionQuery) {
+        while (true) {
             const HRESULT result = state->session->d3d11Context->GetData(
                 state->completionQueries[index], nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH);
             if (result == S_OK) break;
@@ -732,13 +738,13 @@ XRAPI_ATTR XrResult XRAPI_CALL xrReleaseSwapchainImage(
     if (!swapchain || !info || info->type != XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO)
         return XR_ERROR_VALIDATION_FAILURE;
     auto *state = reinterpret_cast<SwapchainState *>(swapchain);
-    auto acquired = std::find(state->imageStates.begin(), state->imageStates.end(), 2);
-    if (acquired == state->imageStates.end()) return XR_ERROR_CALL_ORDER_INVALID;
-    const uint32_t index = static_cast<uint32_t>(acquired - state->imageStates.begin());
+    if (state->acquiredOrder.empty()) return XR_ERROR_CALL_ORDER_INVALID;
+    const uint32_t index = state->acquiredOrder.front();
+    if (state->imageStates[index] != 2) return XR_ERROR_CALL_ORDER_INVALID;
     state->session->d3d11Context->End(state->completionQueries[index]);
-    state->hasCompletionQuery = true;
-    state->lastReleasedImage = index;
+    state->hasCompletionQueries[index] = true;
     state->imageStates[index] = 0;
+    state->acquiredOrder.pop_front();
     return XR_SUCCESS;
 }
 #else
