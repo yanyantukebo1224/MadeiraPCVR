@@ -596,7 +596,11 @@ int main() {
     std::filesystem::remove(trackingPath, error);
     std::cout << "Madeira OpenXR loader, tracked stereo views, actions and session loop passed\n";
 #if defined(_WIN32)
-    return runD3D11SwapchainSmoke();
+    const int d3d11Result = runD3D11SwapchainSmoke();
+    if (d3d11Result != 0)
+        std::cerr << "Madeira D3D11 swapchain smoke failed at checkpoint "
+                  << d3d11Result << '\\n';
+    return d3d11Result;
 #else
     return 0;
 #endif
