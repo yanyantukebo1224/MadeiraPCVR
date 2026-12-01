@@ -1285,6 +1285,7 @@ struct ContentView: View {
     }
     @State private var devSheet: SettingsSheet?
     @State private var showVRCompositor = false
+    @State private var openXRProbePending = false
     @StateObject private var logStore = LogStore.shared
     @StateObject private var jitCoordinator = JITCoordinator.shared
     @State private var jitStatus: JITStatus = .unknown
@@ -2194,7 +2195,11 @@ struct ContentView: View {
             }
             .padding()
             .sheet(isPresented: $showVRCompositor) {
-                VRTestScreen()
+                VRTestScreen(onReady: {
+                    guard openXRProbePending else { return }
+                    openXRProbePending = false
+                    runWineFullSequence()
+                })
             }
         }
         .alert("Restart Madeira", isPresented: $showFrontendRestart) {
@@ -2258,8 +2263,8 @@ struct ContentView: View {
         unsetenv("MADEIRA_ARGS")
         unsetenv("MADEIRA_DESKTOP")
         logStore.log("Starting the local OpenXR D3D11 stereo probe; keep the compositor screen open.", level: .success)
+        openXRProbePending = true
         showVRCompositor = true
-        runWineFullSequence()
     }
 
     private var logConsole: some View {
