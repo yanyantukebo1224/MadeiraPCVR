@@ -438,6 +438,26 @@ jobs:
         run: cmake --build build/openxr-d3d11 --config Release --parallel 2
       - name: Run OpenXR D3D11 swapchain smoke test
         run: ctest --test-dir build/openxr-d3d11 -C Release --output-on-failure
+      - name: Build x64 OpenXR game probe
+        shell: pwsh
+        run: |
+          $sdk = "build/openxr-d3d11/_deps/openxr_sdk-src/include"
+          if (!(Test-Path "$sdk/openxr/openxr_platform.h")) { throw "OpenXR SDK headers not found: $sdk" }
+          $cl = Get-Command cl.exe -ErrorAction SilentlyContinue
+          if ($cl) {
+            cl.exe /nologo /std:c++17 /O2 /EHsc /I "$sdk" tests/openxr-smoke-game/main.cpp /Fe:build/openxr-d3d11/MadeiraOpenXRProbe.exe d3d11.lib dxgi.lib
+          } else {
+            $cxx = Get-Command clang++.exe -ErrorAction SilentlyContinue
+            if (!$cxx) { throw "Neither MSVC cl.exe nor clang++.exe is available" }
+            clang++.exe -std=c++17 -O2 -I "$sdk" tests/openxr-smoke-game/main.cpp -o build/openxr-d3d11/MadeiraOpenXRProbe.exe -ld3d11 -ldxgi
+          }
+          if (!(Test-Path "build/openxr-d3d11/MadeiraOpenXRProbe.exe")) { throw "Probe executable was not produced" }
+      - name: Upload standalone OpenXR probe
+        uses: actions/upload-artifact@v4
+        with:
+          name: MadeiraOpenXRProbe-x64
+          path: build/openxr-d3d11/MadeiraOpenXRProbe.exe
+          if-no-files-found: error
 
   openxr-runtime-smoke:
     runs-on: ubuntu-latest
