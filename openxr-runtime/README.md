@@ -14,7 +14,7 @@ Madeira implements its own OpenXR runtime. Khronos headers provide ABI definitio
 - The iOS Metal compositor imports the native textures and samples them directly into the SBS display drawable. It does not read pixels back to the CPU or copy them through a bitmap.
 - Two shared-event directions protect GPU lifetime: the compositor waits for DXMT's event before sampling, then signals its acknowledgement event after sampling. The runtime waits for that acknowledgement before allowing the game to reacquire and overwrite the same swapchain image.
 
-The DXMT patch is applied automatically by the repository's DXMT build scripts and is stored in build/dxmt-patches/0002-openxr-metal-texture-export.patch. It does not modify the pinned DXMT submodule commit.
+The DXMT patch is applied automatically by the repository's DXMT build scripts and is stored in build/dxmt-patches/0002-openxr-metal-texture-export.patch. It does not modify the pinned DXMT submodule commit. The app clears DXMT_REMOTE_METAL before Wine starts: these object handles are deliberately in-process pointers, not remote-daemon handles.
 
 ## Supported preview boundary
 
