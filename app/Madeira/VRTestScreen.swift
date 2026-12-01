@@ -22,6 +22,20 @@ struct VRTestScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var wineSessionActive = false
 
+    private func latestProbeLogLine() -> String? {
+        guard let documents = FileManager.default.urls(
+            for: .documentDirectory, in: .userDomainMask
+        ).first else { return nil }
+        let logURL = documents
+            .appendingPathComponent("wine", isDirectory: true)
+            .appendingPathComponent("drive_c", isDirectory: true)
+            .appendingPathComponent("madeira-openxr-probe.log")
+        guard let contents = try? String(contentsOf: logURL, encoding: .utf8) else {
+            return nil
+        }
+        return contents.split(whereSeparator: \.isNewline).last.map(String.init)
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -66,12 +80,18 @@ struct VRTestScreen: View {
 
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                     let running = wine_process_is_running() != 0
+                    let probeLine = latestProbeLogLine()
                     VStack(spacing: 4) {
                         Text(VRRuntimeSession.shared.isTrackingAvailable ? "ARKit 6DoF: TRACKING" : "ARKit 6DoF: WAITING")
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                         if running {
                             Text("OpenXRゲーム実行中 — 表示画面を閉じないでください")
                                 .font(.system(size: 10, design: .monospaced))
+                        }
+                        if let probeLine {
+                            Text(probeLine)
+                                .font(.system(size: 10, design: .monospaced))
+                                .lineLimit(2)
                         } else if let error = VRRuntimeSession.shared.lastTrackingError {
                             Text(error)
                                 .font(.system(size: 10, design: .monospaced))
