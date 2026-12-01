@@ -127,7 +127,6 @@ final class VRARKitTrackingProvider: NSObject, ARSessionDelegate {
         latest = trackingFrame
         trackingAvailable = available
         lock.unlock()
-        VRTrackingFileBridge.shared.publish(trackingFrame, trackingAvailable: available)
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
