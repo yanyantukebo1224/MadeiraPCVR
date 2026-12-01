@@ -26,6 +26,8 @@ final class VRStereoRenderer {
     private var rightEye: MTLTexture?
     private var gameTextureCache: [UInt64: MTLTexture] = [:]
     private var gameTextureViewCache: [String: MTLTexture] = [:]
+    private var gameSharedEventHandle: UInt64 = 0
+    private var gameSharedEvent: MTLSharedEvent?
     private var eyeSize = CGSize.zero
     private let vertices: [Vertex]
 
@@ -139,8 +141,11 @@ final class VRStereoRenderer {
         guard frame.eyes.count == 2,
               let drawable = layer.nextDrawable(),
               let command = queue.makeCommandBuffer(),
+              let sharedEvent = resolveSharedEvent(frame.sharedEventHandle),
               let left = resolveGameTexture(frame.eyes[0]),
               let right = resolveGameTexture(frame.eyes[1]) else { return }
+
+        command.encodeWaitForEvent(sharedEvent, value: frame.sharedEventValue)
 
         let activeHandles = Set(frame.eyes.map(\.textureHandle))
         gameTextureCache = gameTextureCache.filter { activeHandles.contains($0.key) }
@@ -160,8 +165,20 @@ final class VRStereoRenderer {
         compositeGameEye(frame.eyes[0], texture: left, eye: 0, encoder: encoder)
         compositeGameEye(frame.eyes[1], texture: right, eye: 1, encoder: encoder)
         encoder.endEncoding()
+        VRCompositorFrameBridge.shared.encodeAcknowledgement(for: frame, on: command)
         command.present(drawable)
         command.commit()
+    }
+
+    private func resolveSharedEvent(_ handle: UInt64) -> MTLSharedEvent? {
+        guard handle != 0 else { return nil }
+        if handle == gameSharedEventHandle, let gameSharedEvent {
+            return gameSharedEvent
+        }
+        guard let imported = madeira_vr_copy_metal_shared_event(handle) else { return nil }
+        gameSharedEventHandle = handle
+        gameSharedEvent = imported
+        return imported
     }
 
     private func resolveGameTexture(_ eye: VRCompositorEyeFrame) -> MTLTexture? {
