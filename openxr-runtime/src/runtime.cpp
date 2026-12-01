@@ -185,6 +185,8 @@ struct InstanceState {
     bool headlessEnabled = false;
 #if defined(_WIN32)
     bool d3d11Enabled = false;
+    bool hasD3D11AdapterLuid = false;
+    LUID d3d11AdapterLuid{};
 #endif
     uint32_t sessionCount = 0;
     XrPath nextPath = 1;
@@ -525,6 +527,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetD3D11GraphicsRequirementsKHR(
     if (FAILED(hr)) return XR_ERROR_GRAPHICS_DEVICE_INVALID;
     requirements->adapterLuid = desc.AdapterLuid;
     requirements->minFeatureLevel = D3D_FEATURE_LEVEL_11_0;
+    instanceState(instance)->d3d11AdapterLuid = desc.AdapterLuid;
+    instanceState(instance)->hasD3D11AdapterLuid = true;
     return XR_SUCCESS;
 }
 #else
@@ -560,7 +564,26 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
             }
             next = next->next;
         }
-        if (!device) return XR_ERROR_GRAPHICS_DEVICE_INVALID;
+        if (!device || !owner->hasD3D11AdapterLuid ||
+            device->GetFeatureLevel() < D3D_FEATURE_LEVEL_11_0)
+            return XR_ERROR_GRAPHICS_DEVICE_INVALID;
+        IDXGIDevice *dxgiDevice = nullptr;
+        HRESULT adapterResult = device->QueryInterface(
+            __uuidof(IDXGIDevice), reinterpret_cast<void **>(&dxgiDevice));
+        if (FAILED(adapterResult) || !dxgiDevice)
+            return XR_ERROR_GRAPHICS_DEVICE_INVALID;
+        IDXGIAdapter *adapter = nullptr;
+        adapterResult = dxgiDevice->GetAdapter(&adapter);
+        dxgiDevice->Release();
+        if (FAILED(adapterResult) || !adapter)
+            return XR_ERROR_GRAPHICS_DEVICE_INVALID;
+        DXGI_ADAPTER_DESC adapterDesc{};
+        adapterResult = adapter->GetDesc(&adapterDesc);
+        adapter->Release();
+        if (FAILED(adapterResult) ||
+            adapterDesc.AdapterLuid.HighPart != owner->d3d11AdapterLuid.HighPart ||
+            adapterDesc.AdapterLuid.LowPart != owner->d3d11AdapterLuid.LowPart)
+            return XR_ERROR_GRAPHICS_DEVICE_INVALID;
     } else if (!owner->headlessEnabled) {
         return XR_ERROR_GRAPHICS_DEVICE_INVALID;
     }
