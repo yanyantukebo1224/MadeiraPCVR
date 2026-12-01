@@ -55,6 +55,9 @@ final class VRCompositorFrameBridge {
         }
         acknowledgementEvent.label = "Madeira OpenXR compositor acknowledgement"
         self.acknowledgementEvent = acknowledgementEvent
+        // The raw Metal object handles below are valid only for the in-process
+        // backend. Remote Metal handles belong to another address space.
+        _ = unsetenv("DXMT_REMOTE_METAL")
         descriptor = fd
         let eventObject = acknowledgementEvent as AnyObject
         let eventHandle = UInt64(UInt(bitPattern: Unmanaged.passUnretained(eventObject).toOpaque()))
