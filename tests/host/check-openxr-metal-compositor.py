@@ -46,7 +46,7 @@ for token in (
     "MADEIRA_VR_COMPOSITOR_ACK_EVENT",
     "encodeAcknowledgement",
     "command.encodeSignalEvent",
-    "let acknowledgementValue = frame.sequence",
+    "let acknowledgementValue = UInt64(bitPattern: frame.displayTime)",
     "lastPresentedSequence",
     "inFlightSequence",
 ):
