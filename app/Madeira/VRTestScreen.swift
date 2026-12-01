@@ -19,6 +19,7 @@ private struct VRStereoSurface: UIViewRepresentable {
 /// The SBS output is intended for a simple phone viewer and is not a calibrated headset profile.
 struct VRTestScreen: View {
     var onReady: (() -> Void)? = nil
+    var onLaunchProbe: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var wineSessionActive = false
 
@@ -54,6 +55,14 @@ struct VRTestScreen: View {
                             .disabled(running)
 
                         Spacer()
+
+                        if let onLaunchProbe {
+                            Button("OpenXRテストを起動") { onLaunchProbe() }
+                                .font(.system(size: 15, weight: .semibold))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .background(.cyan.opacity(0.22), in: Capsule())
+                        }
 
                         Button("正面を再設定") {
                             VRRuntimeSession.shared.recenter()
