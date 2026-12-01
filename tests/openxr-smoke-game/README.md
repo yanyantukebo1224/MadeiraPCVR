@@ -23,7 +23,7 @@ Metal composition, and compositor acknowledgement path are connected.
 
 The launcher copies the probe into the Wine prefix and starts it only after
 the compositor surface and ARKit tracking publisher are active. The probe
-runs for up to 600 submitted frames, then requests session exit.
+runs for up to 1800 submitted frames (about 30 seconds at 60 Hz), then requests session exit.
 
 The Wine-side diagnostic log is written to
 `C:\\madeira-openxr-probe.log` (inside the prefix's C: drive).
