@@ -653,6 +653,78 @@ static void madeira_japanese_prefix(NSString *prefix)
  * ActivatableClassId (Thumper aborts on RoGetActivationFactory for
  * Windows.Gaming.Input.Gamepad), and no Fonts keys (the #61/#70 dwrite fix).
  */
+
+/* Register the app-bundled OpenXR runtime in this Wine prefix before wineserver
+ * loads system.reg. The manifest and DLL live together in arm64ec-windows;
+ * the guest reaches the app bundle through Wine's Z: mapping. */
+static void madeira_register_openxr_runtime(NSString *prefix)
+{
+    NSString *manifest = [[NSBundle mainBundle] pathForResource:@"MadeiraOpenXRRuntime"
+                                                         ofType:@"json"
+                                                    inDirectory:@"arm64ec-windows"];
+    if (!manifest) {
+        LOG("OpenXR runtime manifest is not bundled; skipping runtime registration");
+        return;
+    }
+    NSString *dll = [[manifest stringByDeletingLastPathComponent]
+                     stringByAppendingPathComponent:@"MadeiraOpenXRRuntime.dll"];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:dll]) {
+        LOG("OpenXR runtime DLL is missing beside manifest; skipping registration");
+        return;
+    }
+
+    NSString *registryPath = [prefix stringByAppendingPathComponent:@"system.reg"];
+    NSString *contents = [NSString stringWithContentsOfFile:registryPath
+                                                    encoding:NSUTF8StringEncoding
+                                                       error:nil];
+    if (!contents) {
+        LOG("OpenXR runtime registration could not read system.reg");
+        return;
+    }
+
+    NSString *section = @"[Software\\Khronos\\OpenXR\\1]";
+    NSString *guestPath = [@"Z:" stringByAppendingString:
+        [manifest stringByReplacingOccurrencesOfString:@"/" withString:@"\\"]];
+    NSString *escapedPath = [guestPath stringByReplacingOccurrencesOfString:@"\\"
+                                                                   withString:@"\\\\"];
+    NSString *valueLine = [NSString stringWithFormat:@"\"ActiveRuntime\"=\"%@\"", escapedPath];
+
+    NSMutableArray<NSString *> *output = [NSMutableArray array];
+    BOOL inSection = NO;
+    BOOL foundSection = NO;
+    BOOL wroteValue = NO;
+    for (NSString *line in [contents componentsSeparatedByString:@"\n"]) {
+        if ([line hasPrefix:@"["]) {
+            if (inSection && !wroteValue) {
+                [output addObject:valueLine];
+                wroteValue = YES;
+            }
+            inSection = [line isEqualToString:section];
+            if (inSection) foundSection = YES;
+        }
+        if (inSection && [line hasPrefix:@"\"ActiveRuntime\"="]) {
+            if (!wroteValue) [output addObject:valueLine];
+            wroteValue = YES;
+        } else {
+            [output addObject:line];
+        }
+    }
+    if (inSection && !wroteValue) [output addObject:valueLine];
+    if (!foundSection) {
+        [output addObject:@""];
+        [output addObject:section];
+        [output addObject:valueLine];
+    }
+
+    NSString *updated = [[output componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"];
+    if (![updated writeToFile:registryPath atomically:YES
+                     encoding:NSUTF8StringEncoding error:nil]) {
+        LOG("OpenXR runtime registration failed to update system.reg");
+        return;
+    }
+    LOG("Registered local OpenXR runtime: %{public}s", guestPath.UTF8String);
+}
+
 void madeira_seed_prefix_if_needed(const char *prefix_path) {
     @autoreleasepool {
         if (!prefix_path) return;
@@ -687,6 +759,7 @@ void madeira_seed_prefix_if_needed(const char *prefix_path) {
         /* ml666: repair the usersmadeira escaping damage BEFORE anything reads
          * the registry, then the (now scoped) ml581 legacy cleanup. */
         madeira_repair_profile( prefix );
+        madeira_register_openxr_runtime( prefix );
         /* ml581: see madeira_undo_appdata_skeleton() above. */
         madeira_undo_appdata_skeleton( prefix );
         madeira_ensure_locallow( prefix );
