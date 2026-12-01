@@ -10,6 +10,7 @@ server and no game frames are streamed from a PC.
 | Area | Status |
 |---|---|
 | ARKit head-pose tracking | Initial implementation exists |
+| File-backed ARKit/controller bridge to Wine | Initial binary bridge and 60 Hz publisher exist; guest path/device validation pending |
 | Controller button/axis input | Initial GameController mapping exists; ordinary gamepads do not provide tracked 6DoF poses |
 | Unified timestamped frame | Initial implementation exists |
 | Tracking/session lifecycle and recenter | Initial implementation exists |
@@ -17,7 +18,8 @@ server and no game frames are streamed from a PC.
 | SBS stereo Metal diagnostic renderer | Implemented as a separate diagnostic path |
 | In-app diagnostic entry | `madeira://vr-test` |
 | Game-owned OpenXR swapchains | Not implemented; graphics extensions are deliberately not advertised |
-| Custom OpenXR loader negotiation, dispatch, HMD discovery and headless session bootstrap | Initial implementation exists; Linux smoke build pending |
+| OpenXR action pose / haptics | Not implemented; pose actions remain inactive and haptics are not advertised |
+| Custom OpenXR loader negotiation, dispatch, HMD discovery, headless session/frame loop, reference spaces and basic action input | Initial implementation exists; Linux smoke build pending |
 | D3D11/D3D12-to-Metal swapchain interop | Not implemented |
 | Real Windows VR game launch on iPhone | Not yet testable |
 
