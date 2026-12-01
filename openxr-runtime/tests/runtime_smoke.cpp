@@ -44,7 +44,7 @@ int main() {
     if (XR_FAILED(enumerateExtensions(nullptr, 0, &extensionCount, nullptr)) ||
         extensionCount != 1) return 3;
 
-    const char *extensions[] = {XR_MND_headless_EXTENSION_NAME};
+    const char *extensions[] = {XR_MND_HEADLESS_EXTENSION_NAME};
     XrInstanceCreateInfo createInfo{XR_TYPE_INSTANCE_CREATE_INFO};
     std::strncpy(createInfo.applicationInfo.applicationName, "Madeira OpenXR smoke",
                  XR_MAX_APPLICATION_NAME_SIZE - 1);
