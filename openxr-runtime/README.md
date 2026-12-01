@@ -27,7 +27,7 @@ This is a serious integration prototype, **not yet a validated game-test build**
 - D3D12 graphics binding and non-D3D11 graphics APIs are not implemented.
 - A game must use the OpenXR D3D11 runtime and render into the runtime's swapchain. A conventional desktop window is not converted into VR.
 
-The native madeira://vr-test screen is the current compositor test surface. The final game-launch flow still needs to keep this surface active while the Wine game runs. The runtime manifest, DXMT patch application, iOS build and actual iPhone 16e game test all need end-to-end validation.
+The OpenXR D3D11 probe is built by `build/openxr-runtime/build.sh` and copied into `app/Madeira/arm64ec-windows/MadeiraOpenXRProbe.exe`, which is already included as the app's `arm64ec-windows` resource folder. On first use, Madeira copies it into the Wine prefix automatically; users do not need to download or manually install a separate test executable. The VR hub has a one-tap OpenXR probe launch. The Steam OpenXR mode can start an installed Steam App ID with the native compositor already visible, reusing Madeira Dock and the existing Steam login/library/download path. This does not translate OpenVR/SteamVR-only games: those still need a SteamVR/OpenVR compatibility layer. The iOS build and physical iPhone 16e game test still need end-to-end validation.
 
 ## Build and tests
 
