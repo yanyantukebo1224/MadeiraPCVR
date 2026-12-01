@@ -65,7 +65,7 @@ struct VRTestScreen: View {
                                         onLaunchProbe()
                                     }
                                 } label: {
-                                    Label("OpenXRテストを起動", systemImage: "play.fill")
+                                    Label("同梱OpenXRテストを起動", systemImage: "play.fill")
                                 }
                                 .disabled(running)
                             }
