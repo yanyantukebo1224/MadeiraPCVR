@@ -442,12 +442,12 @@ jobs:
       - name: Build x64 OpenXR game probe
         run: cmake --build build/openxr-d3d11 --config Release --target MadeiraOpenXRProbe --parallel 2
       - name: Verify x64 OpenXR game probe
-        run: if (!(Test-Path "build/openxr-d3d11/MadeiraOpenXRProbe.exe")) { throw "CMake did not produce MadeiraOpenXRProbe.exe" }
+        run: if (!(Test-Path "build/openxr-d3d11/Release/MadeiraOpenXRProbe.exe")) { throw "CMake did not produce MadeiraOpenXRProbe.exe" }
       - name: Upload standalone OpenXR probe
         uses: actions/upload-artifact@v4
         with:
           name: MadeiraOpenXRProbe-x64
-          path: build/openxr-d3d11/MadeiraOpenXRProbe.exe
+          path: build/openxr-d3d11/Release/MadeiraOpenXRProbe.exe
           if-no-files-found: error
 
   openxr-runtime-smoke:
