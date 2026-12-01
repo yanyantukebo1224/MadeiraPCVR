@@ -3475,7 +3475,6 @@ struct ContentView: View {
                 ItchLibrary.shared.sessionChanged(active: false)
                 EpicLibrary.shared.sessionChanged(active: false)
                 EALibrary.shared.sessionChanged(active: false)
-                GamepadInput.shared.endPadSession()
                 DispatchQueue.main.async {
                     ws_log_quiet = 0
                     logStore.uiPaused = false
