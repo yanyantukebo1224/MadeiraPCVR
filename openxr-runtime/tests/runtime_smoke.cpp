@@ -86,6 +86,11 @@ static int runD3D11SwapchainSmoke() {
     if (XR_FAILED(xrNegotiateLoaderRuntimeInterface(&loader, &runtime))) return 41;
     auto gipa = runtime.getInstanceProcAddr;
 
+    auto enumerateVersion = load<PFN_xrEnumerateInstanceVersion>(
+        gipa, XR_NULL_HANDLE, "xrEnumerateInstanceVersion");
+    uint32_t runtimeApiVersion = 0;
+    if (!enumerateVersion || XR_FAILED(enumerateVersion(&runtimeApiVersion)) ||
+        runtimeApiVersion != XR_MAKE_VERSION(1, 1, 0)) return 6;
     auto enumerateExtensions = load<PFN_xrEnumerateInstanceExtensionProperties>(
         gipa, XR_NULL_HANDLE, "xrEnumerateInstanceExtensionProperties");
     auto createInstance = load<PFN_xrCreateInstance>(gipa, XR_NULL_HANDLE, "xrCreateInstance");
@@ -101,7 +106,7 @@ static int runD3D11SwapchainSmoke() {
     XrInstanceCreateInfo instanceInfo{XR_TYPE_INSTANCE_CREATE_INFO};
     std::strncpy(instanceInfo.applicationInfo.applicationName, "Madeira D3D11 swapchain smoke",
                  XR_MAX_APPLICATION_NAME_SIZE - 1);
-    instanceInfo.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 34);
+    instanceInfo.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 1, 0);
     instanceInfo.enabledExtensionCount = 2;
     instanceInfo.enabledExtensionNames = extensions;
     XrInstance instance = XR_NULL_HANDLE;
@@ -297,7 +302,7 @@ int main() {
     XrInstanceCreateInfo createInfo{XR_TYPE_INSTANCE_CREATE_INFO};
     std::strncpy(createInfo.applicationInfo.applicationName, "Madeira OpenXR smoke",
                  XR_MAX_APPLICATION_NAME_SIZE - 1);
-    createInfo.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 34);
+    createInfo.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 1, 0);
     createInfo.enabledExtensionCount = 1;
     createInfo.enabledExtensionNames = extensions;
 
