@@ -151,7 +151,15 @@ final class VRStereoRenderer {
 
         guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
         encoder.setRenderPipelineState(scenePipeline)
-        encoder.setVertexBytes(vertices, length: MemoryLayout<Vertex>.stride * vertices.count, index: 0)
+        vertices.withUnsafeBufferPointer { buffer in
+            if let baseAddress = buffer.baseAddress {
+                encoder.setVertexBytes(
+                    UnsafeRawPointer(baseAddress),
+                    length: MemoryLayout<Vertex>.stride * buffer.count,
+                    index: 0
+                )
+            }
+        }
         var uniformsCopy = uniforms
         encoder.setVertexBytes(&uniformsCopy, length: MemoryLayout<Uniforms>.stride, index: 1)
         encoder.drawPrimitives(type: .line, vertexStart: 0, vertexCount: vertices.count)
