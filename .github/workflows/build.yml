@@ -438,6 +438,8 @@ jobs:
         run: cmake --build build/openxr-d3d11 --config Release --parallel 2
       - name: Run OpenXR D3D11 swapchain smoke test
         run: ctest --test-dir build/openxr-d3d11 -C Release --output-on-failure
+      - name: Build x64 OpenXR game probe
+        run: cmake --build build/openxr-d3d11 --config Release --target MadeiraOpenXRProbe --parallel 2
       - name: Verify x64 OpenXR game probe
         run: if (!(Test-Path "build/openxr-d3d11/MadeiraOpenXRProbe.exe")) { throw "CMake did not produce MadeiraOpenXRProbe.exe" }
       - name: Upload standalone OpenXR probe
