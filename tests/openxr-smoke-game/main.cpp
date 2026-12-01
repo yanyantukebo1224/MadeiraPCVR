@@ -447,7 +447,7 @@ int main() {
             width, height, imageCount, static_cast<unsigned long long>(selectedFormat));
 
     uint64_t frameNumber = 0;
-    for (; frameNumber < 600; ++frameNumber) {
+    for (; frameNumber < 1800; ++frameNumber) {
         XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
         XrFrameState frameState{XR_TYPE_FRAME_STATE};
         result = xrWaitFrame(session, &waitInfo, &frameState);
