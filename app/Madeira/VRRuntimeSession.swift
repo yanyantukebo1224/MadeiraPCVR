@@ -11,8 +11,8 @@ struct VRRuntimeFrame: Sendable {
     var rightController: VRUnifiedControllerState
 }
 
-/// Owns the iOS-side tracking and input providers and exposes one coherent snapshot API.
-/// This is the native runtime foundation; it does not claim to implement OpenXR yet.
+/// Owns iOS tracking/input providers and publishes coherent frames to the separate
+/// Windows OpenXR runtime loaded inside Wine.
 final class VRRuntimeSession {
     static let shared = VRRuntimeSession()
     private let trackingProvider: VRARKitTrackingProvider
