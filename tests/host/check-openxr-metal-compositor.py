@@ -59,6 +59,7 @@ for token in (
     "XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW",
     "writeCompositorFrame",
     "compositorAckValues",
+    "compositorWriteMutex",
     "lastCompositorAckTime",
     "XR_ERROR_TIME_INVALID",
 ):
