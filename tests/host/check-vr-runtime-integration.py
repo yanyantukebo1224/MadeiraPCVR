@@ -13,6 +13,7 @@ required = {
     "VRARKitTrackingProvider.swift",
     "VRGameControllerInputProvider.swift",
     "VRRuntimeSession.swift",
+    "VRTrackingFileBridge.swift",
 }
 missing = sorted(name for name in required if not (APP / name).is_file())
 if missing:
@@ -34,6 +35,8 @@ for token in (
     "GCControllerDidConnect",
     "GCControllerDidDisconnect",
     "CACurrentMediaTime()",
+    "startBridgePublisher()",
+    "VRTrackingFileBridge.shared.publish(frame)",
 ):
     if token not in session:
         sys.exit(f"VRRuntimeSession is missing expected integration: {token}")
