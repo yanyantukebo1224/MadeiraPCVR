@@ -177,8 +177,7 @@ final class VRStereoRenderer {
         compositeGameEye(frame.eyes[1], texture: right, eye: 1, encoder: encoder)
         encoder.endEncoding()
 
-        guard VRCompositorFrameBridge.shared.encodeAcknowledgement(for: frame, on: command),
-              let blit = command.makeBlitCommandEncoder() else { return }
+        guard let blit = command.makeBlitCommandEncoder() else { return }
         blit.copy(
             from: output,
             sourceSlice: 0,
@@ -192,6 +191,9 @@ final class VRStereoRenderer {
         )
         blit.endEncoding()
         command.present(drawable)
+        guard VRCompositorFrameBridge.shared.encodeAcknowledgement(for: frame, on: command) else {
+            return
+        }
         command.commit()
     }
 
