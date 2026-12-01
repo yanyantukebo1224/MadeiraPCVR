@@ -19,6 +19,12 @@ final class VRGameControllerInputProvider {
         lock.unlock()
     }
 
+    func assignedController(for handedness: VRHandedness) -> GCController? {
+        lock.lock()
+        defer { lock.unlock() }
+        return assignments[handedness]
+    }
+
     func clearAssignments() {
         lock.lock()
         assignments.removeAll()
