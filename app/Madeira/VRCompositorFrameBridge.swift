@@ -13,7 +13,7 @@ struct VRCompositorEyeFrame {
 }
 
 struct VRCompositorFrame {
-    let sequence: UInt32
+    let sequence: UInt64
     let isActive: Bool
     let displayTime: Int64
     let sharedEventHandle: UInt64
@@ -27,13 +27,13 @@ struct VRCompositorFrame {
 final class VRCompositorFrameBridge {
     static let shared = VRCompositorFrameBridge()
 
-    private static let byteCount = 196
+    private static let byteCount = 204
     private let lock = NSLock()
     private var descriptor: Int32 = -1
     private var acknowledgementEvent: MTLSharedEvent?
-    private var lastPresentedSequence: UInt32 = 0
-    private var lastSeenSequence: UInt32 = 0
-    private var inFlightSequence: UInt32 = 0
+    private var lastPresentedSequence: UInt64 = 0
+    private var lastSeenSequence: UInt64 = 0
+    private var inFlightSequence: UInt64 = 0
 
     private init() {}
 
@@ -76,11 +76,11 @@ final class VRCompositorFrameBridge {
         defer { lock.unlock() }
         guard descriptor >= 0 else { return nil }
 
-        var sequenceBefore: UInt32 = 0
+        var sequenceBefore: UInt64 = 0
         let beforeRead = withUnsafeMutableBytes(of: &sequenceBefore) {
             Darwin.pread(descriptor, $0.baseAddress, $0.count, 8)
         }
-        guard beforeRead == MemoryLayout<UInt32>.size,
+        guard beforeRead == MemoryLayout<UInt64>.size,
               sequenceBefore != 0, sequenceBefore & 1 == 0 else { return nil }
 
         var bytes = [UInt8](repeating: 0, count: Self.byteCount)
@@ -89,38 +89,38 @@ final class VRCompositorFrameBridge {
         }
         guard packetRead == Self.byteCount else { return nil }
 
-        var sequenceAfter: UInt32 = 0
+        var sequenceAfter: UInt64 = 0
         let afterRead = withUnsafeMutableBytes(of: &sequenceAfter) {
             Darwin.pread(descriptor, $0.baseAddress, $0.count, 8)
         }
-        guard afterRead == MemoryLayout<UInt32>.size,
+        guard afterRead == MemoryLayout<UInt64>.size,
               sequenceBefore == sequenceAfter,
-              sequenceAfter == Self.u32(bytes, 8),
-              sequenceAfter == Self.u32(bytes, 192),
+              sequenceAfter == Self.u64(bytes, 8),
+              sequenceAfter == Self.u64(bytes, 196),
               Self.u32(bytes, 0) == 0x4D565246,
               Self.u32(bytes, 4) == 1,
               sequenceAfter != lastPresentedSequence,
               sequenceAfter != lastSeenSequence,
               inFlightSequence == 0 else { return nil }
-        let flags = Self.u32(bytes, 12)
+        let flags = Self.u32(bytes, 16)
         if flags == 0 {
             lastSeenSequence = sequenceAfter
             return VRCompositorFrame(
                 sequence: sequenceAfter,
                 isActive: false,
-                displayTime: Int64(bitPattern: Self.u64(bytes, 16)),
+                displayTime: Int64(bitPattern: Self.u64(bytes, 20)),
                 sharedEventHandle: 0,
                 sharedEventValue: 0,
                 eyes: []
             )
         }
-        guard flags == 1, Self.u32(bytes, 28) == 2,
-              Self.u64(bytes, 32) != 0 else { return nil }
+        guard flags == 1, Self.u32(bytes, 32) == 2,
+              Self.u64(bytes, 36) != 0 else { return nil }
 
         var eyes: [VRCompositorEyeFrame] = []
         eyes.reserveCapacity(2)
         for index in 0..<2 {
-            let base = 48 + index * 72
+            let base = 52 + index * 72
             let rect = SIMD4<Int32>(
                 Int32(bitPattern: Self.u32(bytes, base + 12)),
                 Int32(bitPattern: Self.u32(bytes, base + 16)),
@@ -158,9 +158,9 @@ final class VRCompositorFrameBridge {
         return VRCompositorFrame(
             sequence: sequenceAfter,
             isActive: true,
-            displayTime: Int64(bitPattern: Self.u64(bytes, 16)),
-            sharedEventHandle: Self.u64(bytes, 32),
-            sharedEventValue: Self.u64(bytes, 40),
+            displayTime: Int64(bitPattern: Self.u64(bytes, 20)),
+            sharedEventHandle: Self.u64(bytes, 36),
+            sharedEventValue: Self.u64(bytes, 44),
             eyes: eyes
         )
     }
@@ -176,7 +176,7 @@ final class VRCompositorFrameBridge {
         inFlightSequence = frame.sequence
         lock.unlock()
 
-        let acknowledgementValue = UInt64(bitPattern: frame.displayTime)
+        let acknowledgementValue = frame.sequence
         command.encodeSignalEvent(acknowledgementEvent, value: acknowledgementValue)
         command.addCompletedHandler { [weak self] buffer in
             self?.completeFrame(
@@ -187,7 +187,7 @@ final class VRCompositorFrameBridge {
         return true
     }
 
-    private func completeFrame(sequence: UInt32, acknowledged: Bool) {
+    private func completeFrame(sequence: UInt64, acknowledged: Bool) {
         lock.lock()
         defer { lock.unlock() }
         guard inFlightSequence == sequence else { return }
