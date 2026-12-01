@@ -48,7 +48,7 @@
 namespace {
 
 constexpr XrSystemId kSystemId = 1;
-constexpr XrTime kFramePeriod = 11'111'111; // 90 Hz in OpenXR nanoseconds.
+constexpr XrTime kFramePeriod = 16'666'667; // 60 Hz: iPhone16e's native display cadence.
 
 #pragma pack(push, 1)
 struct MadeiraTrackingFrame {
@@ -1186,10 +1186,17 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(
     if (!writeCompositorFrame(frame) && endInfo->layerCount != 0)
         return XR_ERROR_RUNTIME_FAILURE;
     if (endInfo->layerCount == 1) {
-        state->lastCompositorAckTime = endInfo->displayTime;
         const uint64_t ackValue = static_cast<uint64_t>(endInfo->displayTime);
         for (uint32_t eye = 0; eye < 2; ++eye)
             usedSwapchains[eye]->compositorAckValues[usedImages[eye]] = ackValue;
+
+        // The frame packet is a single-slot mailbox. Do not let the game
+        // overwrite it before iOS has sampled the referenced DXMT textures.
+        // This also naturally paces the producer to the phone's display rate.
+        const uint64_t ackHandle = compositorAckEventHandle();
+        while (!waitForCompositorAck(ackHandle, ackValue, 1000))
+            Sleep(1);
+        state->lastCompositorAckTime = endInfo->displayTime;
     }
     for (auto *swapchain : state->swapchains)
         swapchain->lastReleasedImage = UINT32_MAX;
