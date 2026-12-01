@@ -16,13 +16,13 @@ server and no game frames are streamed from a PC.
 | Xcode target registration | Initial implementation exists |
 | SBS stereo Metal diagnostic renderer | Implemented as a separate diagnostic path |
 | In-app diagnostic entry | `madeira://vr-test` |
-| Game-owned OpenXR swapchains | Not implemented |
-| Windows/Wine OpenXR loader and runtime manifest | Not implemented |
+| Game-owned OpenXR swapchains | Not implemented; graphics extensions are deliberately not advertised |
+| Custom OpenXR loader negotiation, dispatch, HMD discovery and headless session bootstrap | Initial implementation exists; Linux smoke build pending |
 | D3D11/D3D12-to-Metal swapchain interop | Not implemented |
 | Real Windows VR game launch on iPhone | Not yet testable |
 
-The diagnostic renderer is not an OpenXR runtime and does not display a game's
-swapchain. It renders a local grid into two eye textures and composites them
+The diagnostic renderer is not the game's OpenXR graphics path and does not display a game's
+swapchain. The separate custom OpenXR target now has a loader-negotiation and headless-session bootstrap, but it is not game-ready. It renders a local grid into two eye textures and composites them
 side-by-side, while ARKit supplies the head pose. This validates the iOS
 tracking-to-stereo-display path independently of the Windows graphics path.
 
