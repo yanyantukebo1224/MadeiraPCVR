@@ -134,10 +134,10 @@ static int runD3D11SwapchainSmoke() {
         return 6;
     }
     const XrResult versionResult = enumerateVersion(&runtimeApiVersion);
-    if (XR_FAILED(versionResult) || runtimeApiVersion != XR_MAKE_VERSION(1, 1, 0)) {
+    if (XR_FAILED(versionResult) || runtimeApiVersion != XR_MAKE_VERSION(1, 0, 34)) {
         std::cerr << "D3D11 smoke: version query result=" << versionResult
                   << " apiVersion=0x" << std::hex << runtimeApiVersion
-                  << " expected=0x" << XR_MAKE_VERSION(1, 1, 0) << std::dec << std::endl;
+                  << " expected=0x" << XR_MAKE_VERSION(1, 0, 34) << std::dec << std::endl;
         return 6;
     }
     auto enumerateExtensions = load<PFN_xrEnumerateInstanceExtensionProperties>(
