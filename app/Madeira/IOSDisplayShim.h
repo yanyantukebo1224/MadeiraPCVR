@@ -12,6 +12,7 @@
 
 #include <stdint.h>
 #ifdef __OBJC__
+#import <Foundation/Foundation.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <Metal/Metal.h>
 // Register the CAMetalLayer that DXMT-rendered content should go into.
@@ -25,7 +26,7 @@ CAMetalLayer *madeira_display_layer_for_hwnd(void *hwnd);
 
 // Returns a retained MTLTexture for a borrowed DXMT object handle from the
 // in-process OpenXR swapchain bridge. Returns nil for a null handle.
-MTLTexture *madeira_vr_copy_metal_texture(uint64_t handle) CF_RETURNS_RETAINED;
+id<MTLTexture> madeira_vr_copy_metal_texture(uint64_t handle) NS_RETURNS_RETAINED;
 #endif
 
 // The guest's virtual-monitor size in guest pixels, for the front end's
