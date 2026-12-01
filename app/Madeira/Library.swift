@@ -3309,6 +3309,8 @@ struct LibraryView: View {
     @ObservedObject private var jitState = LibraryJITState.shared
     /// Madeira Dock's start, for Settings › Steam (Onboarding.swift).
     var startDock: (DockGame, Bool) -> Void = { _, _ in }
+    /// Launch the bundled local OpenXR D3D11 probe after the VR compositor is ready.
+    var startVRProbe: () -> Void = {}
     /// First-run setup (Onboarding.swift).
     @ObservedObject private var onboarding = OnboardingModel.shared
     @ObservedObject private var jit = JITCoordinator.shared
@@ -3330,6 +3332,7 @@ struct LibraryView: View {
     @State private var restartNotice = false
     @State private var settingsSheet: SettingsSheet?
     @State private var settingsRefresh = 0
+    @State private var showVRHub = false
     @AppStorage("madeiraLibraryLayout") private var layout = "cards"
     /// The new grid (LibraryGridPage.swift): off by default, and its stored size (a position on the levels).
     @AppStorage(LibraryGridArm.key) private var zoomableGrid = false
@@ -3419,6 +3422,9 @@ struct LibraryView: View {
         // A setup opened from Files, a chat or a madeira://setup link (GameSetupShare.swift).
         .modifier(GameSetupInboxPresenter())
         .fullScreenCover(isPresented: $onboarding.presented) { OnboardingView() }
+        .fullScreenCover(isPresented: $showVRHub) {
+            VRTestScreen(onLaunchProbe: startVRProbe)
+        }
         .onAppear {
             // An ended desktop session's surface never stays over the library.
             EndedSessionSurface.install(); EndedSessionSurface.hide(reason: "library-appeared")
@@ -3478,6 +3484,10 @@ struct LibraryView: View {
             } label: { Label("Library options", systemImage: "line.3.horizontal.decrease") }
         }
         ToolbarItem(placement: .topBarTrailing) { Button { browser = true } label: { Label("Add executable", systemImage: "plus") } }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { showVRHub = true } label: { Label("VR", systemImage: "visionpro") }
+                .accessibilityHint("Open native iPhone VR tracking and OpenXR test controls")
+        }
     }
     @ToolbarContentBuilder private var settingsToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
