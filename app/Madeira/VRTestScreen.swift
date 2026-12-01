@@ -65,7 +65,7 @@ struct VRTestScreen: View {
                                 .font(.system(size: 10, design: .monospaced))
                                 .lineLimit(2)
                         } else {
-                            Text("左右眼 Metal 診断表示 / 閉じても追跡は継続")
+                            Text("左右眼 Metal 表示 / OpenXR合成中は画面を開いたままに")
                                 .font(.system(size: 10, design: .monospaced))
                         }
                     }
