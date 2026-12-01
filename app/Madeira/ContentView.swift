@@ -1286,6 +1286,7 @@ struct ContentView: View {
     @State private var devSheet: SettingsSheet?
     @State private var showVRCompositor = false
     @State private var openXRProbePending = false
+    @State private var pendingVRSteamLaunch: (() -> Void)?
     @StateObject private var logStore = LogStore.shared
     @StateObject private var jitCoordinator = JITCoordinator.shared
     @State private var jitStatus: JITStatus = .unknown
@@ -2200,9 +2201,13 @@ struct ContentView: View {
             .padding()
             .sheet(isPresented: $showVRCompositor) {
                 VRTestScreen(onReady: {
-                    guard openXRProbePending else { return }
-                    openXRProbePending = false
-                    runWineFullSequence(beforeWineProcess: { installOpenXRProbeIntoPrefix() })
+                    if openXRProbePending {
+                        openXRProbePending = false
+                        runWineFullSequence(beforeWineProcess: { installOpenXRProbeIntoPrefix() })
+                    } else if let launch = pendingVRSteamLaunch {
+                        pendingVRSteamLaunch = nil
+                        launch()
+                    }
                 })
             }
         }
@@ -2645,7 +2650,11 @@ struct ContentView: View {
             // madeira-bcd: the game's own options (AVX, NVIDIA, Wine's C++ runtime, its
             // config file) -- this path never reached BCDLaunch, so a Steam game ran without them.
             BCDLaunch.applyLibrary(entry)
-            startDock(game, compactPool: MadeiraDockModel.shared.compactPool, profile: entry)
+            if UserDefaults.standard.bool(forKey: "madeiraVRSteamLaunch") {
+                startVRSteamDock(game, compactPool: MadeiraDockModel.shared.compactPool, profile: entry)
+            } else {
+                startDock(game, compactPool: MadeiraDockModel.shared.compactPool, profile: entry)
+            }
             return
         }
         if let appID = entry.steamAppID {
@@ -3583,6 +3592,26 @@ struct ContentView: View {
     /// show in the library, and the session gets the full-screen game view.
     /// `profile` is a Steam game's library entry (its Game details page): the
     /// session then takes that entry's display, performance and on-screen settings.
+    /// Starts a Steam OpenXR title with the native SBS compositor already visible.
+    /// Steam's own client still validates the account/licence and starts the App ID;
+    /// this only prepares Madeira's active OpenXR runtime and tracking bridge.
+    private func startVRSteamDock(_ game: DockGame, compactPool: Bool, profile: LibraryEntry?) {
+        guard wine_process_is_running() == 0, wineserver_is_running() == 0 else {
+            library.error = "VR起動する前に、実行中のゲームを終了してください。"
+            return
+        }
+        guard VRRuntimeSession.shared.start(), VRTrackingFileBridge.shared.prepare() else {
+            library.error = "ARKit追跡またはVRブリッジを開始できませんでした。"
+            return
+        }
+        setenv("MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW", "1", 1)
+        LogStore.shared.log("[steam-vr] preparing local OpenXR compositor for Steam AppID \(game.id)")
+        pendingVRSteamLaunch = { [weak self] in
+            self?.startDock(game, compactPool: compactPool, profile: profile)
+        }
+        showVRCompositor = true
+    }
+
     private func startDock(_ game: DockGame, compactPool: Bool, profile: LibraryEntry? = nil) {
         let inLibrary = library.enabled
         guard jitReadyForLaunch(inLibrary: inLibrary, entry: profile?.id,
