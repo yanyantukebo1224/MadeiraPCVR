@@ -4,6 +4,13 @@ ROOT="${ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 TC="$ROOT/toolchains/llvm-mingw-20260421-ucrt-macos-universal/bin"
 BUILD="$ROOT/build/openxr-runtime-arm64ec"
 DEST="$ROOT/app/Madeira/arm64ec-windows"
+
+if ! command -v ninja >/dev/null 2>&1; then
+  brew install ninja
+fi
+if [[ ! -x "$TC/arm64ec-w64-mingw32-clang++" ]]; then
+  "$ROOT/tools/build/setup-llvm-mingw.sh"
+fi
 export PATH="$TC:$PATH"
 
 [[ -x "$TC/arm64ec-w64-mingw32-clang" ]] || {
