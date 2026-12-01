@@ -245,13 +245,14 @@ int main() {
     }
 
     const D3D_FEATURE_LEVEL requestedLevels[] = {D3D_FEATURE_LEVEL_11_0};
-    result = D3D11CreateDevice(adapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr,
+    const HRESULT deviceResult = D3D11CreateDevice(
+        adapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr,
         D3D11_CREATE_DEVICE_BGRA_SUPPORT, requestedLevels, 1,
         D3D11_SDK_VERSION, &device, &featureLevel, &context);
     adapter->Release();
-    if (FAILED(result) || !device || !context ||
+    if (FAILED(deviceResult) || !device || !context ||
         featureLevel < requirements.minFeatureLevel) {
-        logLine("D3D11CreateDevice failed or feature level too low: 0x%08lx", result);
+        logLine("D3D11CreateDevice failed or feature level too low: 0x%08lx", deviceResult);
         if (context) context->Release();
         if (device) device->Release();
         xrDestroyInstance(instance);
@@ -428,11 +429,11 @@ int main() {
             viewDesc.Texture2DArray.MipSlice = 0;
             viewDesc.Texture2DArray.FirstArraySlice = eye;
             viewDesc.Texture2DArray.ArraySize = 1;
-            result = device->CreateRenderTargetView(
+            const HRESULT viewResult = device->CreateRenderTargetView(
                 images[imageIndex].texture, &viewDesc,
                 &renderTargets[imageIndex][eye]);
-            if (FAILED(result)) {
-                logLine("CreateRenderTargetView failed: 0x%08lx", result);
+            if (FAILED(viewResult)) {
+                logLine("CreateRenderTargetView failed: 0x%08lx", viewResult);
                 releaseViews(renderTargets);
                 xrDestroySwapchain(swapchain); xrDestroySpace(localSpace);
                 xrEndSession(session); xrDestroySession(session);
