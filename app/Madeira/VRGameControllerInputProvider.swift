@@ -46,7 +46,7 @@ final class VRGameControllerInputProvider {
         let trigger = handedness == .left ? profile.leftTrigger : profile.rightTrigger
         let shoulder = handedness == .left ? profile.leftShoulder : profile.rightShoulder
 
-        if stick.button?.isPressed == true { buttons.insert(.stickClick) }
+        // Standard GCController profiles expose stick axes but not a uniform click control.
 
         return VRPhysicalControllerState(
             handedness: handedness,
