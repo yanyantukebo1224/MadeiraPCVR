@@ -22,7 +22,7 @@ cmake -S "$ROOT/openxr-runtime" -B "$BUILD" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_TESTING=OFF \
   -DCMAKE_CXX_FLAGS="-O2" \
-  -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--no-insert-timestamp"
+  -DCMAKE_SHARED_LINKER_FLAGS="-static -Wl,--no-insert-timestamp"
 cmake --build "$BUILD" --parallel "${JOBS:-8}"
 
 [[ -s "$BUILD/MadeiraOpenXRRuntime.dll" ]] || {
