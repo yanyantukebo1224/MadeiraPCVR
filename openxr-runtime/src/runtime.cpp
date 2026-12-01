@@ -257,7 +257,7 @@ XrResult enumerateOneExtension(
     if (capacity < 1) return XR_ERROR_SIZE_INSUFFICIENT;
     if (properties[0].type != XR_TYPE_EXTENSION_PROPERTIES) return XR_ERROR_VALIDATION_FAILURE;
 
-    std::strncpy(properties[0].extensionName, XR_MND_headless_EXTENSION_NAME, XR_MAX_EXTENSION_NAME_SIZE - 1);
+    std::strncpy(properties[0].extensionName, XR_MND_HEADLESS_EXTENSION_NAME, XR_MAX_EXTENSION_NAME_SIZE - 1);
     properties[0].extensionName[XR_MAX_EXTENSION_NAME_SIZE - 1] = '\0';
     properties[0].specVersion = XR_MND_headless_SPEC_VERSION;
     return XR_SUCCESS;
@@ -303,7 +303,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateInstance(
             delete state;
             return XR_ERROR_VALIDATION_FAILURE;
         }
-        if (std::strcmp(extension, XR_MND_headless_EXTENSION_NAME) == 0) {
+        if (std::strcmp(extension, XR_MND_HEADLESS_EXTENSION_NAME) == 0) {
             state->headlessEnabled = true;
         } else {
             delete state;
