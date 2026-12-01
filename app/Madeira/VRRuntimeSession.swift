@@ -85,7 +85,7 @@ final class VRRuntimeSession {
 
     /// Returns nil until ARKit has delivered its first frame.
     func snapshot() -> VRRuntimeFrame? {
-        guard isRunning, let tracking = trackingProvider.snapshot() else { return nil }
+        guard isRunning, trackingProvider.isTrackingAvailable, let tracking = trackingProvider.snapshot() else { return nil }
         let now = CACurrentMediaTime()
         // Never combine an old head pose with fresh controller input.
         guard now >= tracking.timestamp, now - tracking.timestamp <= 0.15 else { return nil }
