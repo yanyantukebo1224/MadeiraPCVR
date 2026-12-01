@@ -39,6 +39,16 @@ struct MadeiraTrackingFrame {
     int64_t timestampNs;
     float position[3];
     float orientation[4]; // x, y, z, w
+    uint32_t leftButtons;
+    uint32_t rightButtons;
+    float leftTrigger;
+    float leftSqueeze;
+    float leftThumbX;
+    float leftThumbY;
+    float rightTrigger;
+    float rightSqueeze;
+    float rightThumbX;
+    float rightThumbY;
 };
 #pragma pack(pop)
 
