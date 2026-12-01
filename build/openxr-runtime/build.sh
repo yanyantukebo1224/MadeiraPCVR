@@ -9,7 +9,7 @@ if ! command -v ninja >/dev/null 2>&1; then
   brew install ninja
 fi
 if [[ ! -x "$TC/arm64ec-w64-mingw32-clang++" ]]; then
-  "$ROOT/tools/build/setup-llvm-mingw.sh"
+  bash "$ROOT/tools/build/setup-llvm-mingw.sh"
 fi
 export PATH="$TC:$PATH"
 
