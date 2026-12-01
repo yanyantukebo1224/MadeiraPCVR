@@ -476,6 +476,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrBeginSession(
     if (beginInfo->primaryViewConfigurationType != XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO)
         return XR_ERROR_VIEW_CONFIGURATION_TYPE_UNSUPPORTED;
     state->running = true;
+    queueSessionEvent(state, XR_SESSION_STATE_SYNCHRONIZED);
+    queueSessionEvent(state, XR_SESSION_STATE_VISIBLE);
     queueSessionEvent(state, XR_SESSION_STATE_FOCUSED);
     return XR_SUCCESS;
 }
@@ -495,6 +497,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndSession(XrSession session) {
     state->running = false;
     state->frameWaited = false;
     state->frameBegun = false;
+    state->lastSyncTime = 0;
     queueSessionEvent(state, XR_SESSION_STATE_STOPPING);
     queueSessionEvent(state, XR_SESSION_STATE_IDLE);
     return XR_SUCCESS;
@@ -631,6 +634,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrLocateSpace(
     auto *source = spaceState(space);
     auto *base = spaceState(baseSpace);
     if (source->session != base->session) return XR_ERROR_HANDLE_INVALID;
+    if (!source->session->running) return XR_ERROR_SESSION_NOT_RUNNING;
     if (time <= 0) return XR_ERROR_TIME_INVALID;
     location->locationFlags = 0;
     location->pose = source->poseInReferenceSpace;
@@ -842,7 +846,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateBoolean(
         return XR_ERROR_VALIDATION_FAILURE;
     auto *owner = sessionState(session);
     auto *action = reinterpret_cast<ActionState *>(getInfo->action);
-    if (!action || action->type != XR_ACTION_TYPE_BOOLEAN_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!action || action->type != XR_ACTION_TYPE_BOOLEAN_INPUT)
+    if (!owner->running) return XR_ERROR_SESSION_NOT_RUNNING; return XR_ERROR_ACTION_TYPE_MISMATCH;
     if (!actionSetAttached(owner, action->set)) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
     if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
 
@@ -872,7 +877,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateFloat(
         return XR_ERROR_VALIDATION_FAILURE;
     auto *owner = sessionState(session);
     auto *action = reinterpret_cast<ActionState *>(getInfo->action);
-    if (!action || action->type != XR_ACTION_TYPE_FLOAT_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!action || action->type != XR_ACTION_TYPE_FLOAT_INPUT)
+    if (!owner->running) return XR_ERROR_SESSION_NOT_RUNNING; return XR_ERROR_ACTION_TYPE_MISMATCH;
     if (!actionSetAttached(owner, action->set)) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
     if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
 
@@ -906,7 +912,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateVector2f(
         return XR_ERROR_VALIDATION_FAILURE;
     auto *owner = sessionState(session);
     auto *action = reinterpret_cast<ActionState *>(getInfo->action);
-    if (!action || action->type != XR_ACTION_TYPE_VECTOR2F_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!action || action->type != XR_ACTION_TYPE_VECTOR2F_INPUT)
+    if (!owner->running) return XR_ERROR_SESSION_NOT_RUNNING; return XR_ERROR_ACTION_TYPE_MISMATCH;
     if (!actionSetAttached(owner, action->set)) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
     if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
 
@@ -937,6 +944,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStatePose(
     auto *owner = sessionState(session);
     auto *action = reinterpret_cast<ActionState *>(getInfo->action);
     if (!action || action->type != XR_ACTION_TYPE_POSE_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!owner->running) return XR_ERROR_SESSION_NOT_RUNNING;
     if (!actionSetAttached(owner, action->set)) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
     if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
     state->isActive = XR_FALSE; // GameController supplies no tracked hand/controller pose.
