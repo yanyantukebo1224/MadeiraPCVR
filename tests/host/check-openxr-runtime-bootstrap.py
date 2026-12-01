@@ -51,6 +51,14 @@ assert "IDXGIFactory1" in runtime and "D3D_FEATURE_LEVEL_11_0" in runtime
 assert "D3D11_QUERY_EVENT" in runtime
 assert "NOMINMAX" in runtime
 assert "D3D11_ASYNC_GETDATA_DONOTFLUSH" not in runtime
+assert "MadeiraCompositorFrame" in runtime
+assert "sizeof(MadeiraCompositorFrame) == 196" in runtime
+assert "nativeMetalTextureHandle" in runtime
+assert "nativeSharedEventInfo" in runtime
+assert "waitForCompositorAck" in runtime
+assert "compositorAckValues" in runtime
+assert "MADEIRA_VR_COMPOSITOR_FILE" in runtime
+assert "MADEIRA_VR_COMPOSITOR_ACK_EVENT" in runtime
 assert "openxr-d3d11-smoke:" in (ROOT / ".github/workflows/build.yml").read_text()
 assert "runD3D11SwapchainSmoke" in smoke
 assert "runD3D11SwapchainSmoke" in smoke
@@ -72,5 +80,5 @@ assert "MADEIRA_VR_TRACKING_DIR" in tracking_bridge
 assert "madeira_ensure_dosdevice_link" in wine_bridge
 assert '@"M:\\\\arm64ec-windows\\\\MadeiraOpenXRRuntime.json"' in wine_bridge
 assert "startBridgePublisher()" in session
-assert "not game-ready" in readme.lower()
+assert "not yet a validated game-test build" in readme.lower()
 print("Independent OpenXR runtime bootstrap checks passed.")
