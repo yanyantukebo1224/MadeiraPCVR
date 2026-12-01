@@ -384,7 +384,7 @@ bool compositorAckWaitAvailable() {
     return module && GetProcAddress(module, "madeira_dxmt_wait_for_compositor_ack") != nullptr;
 }
 
-bool writeCompositorFrame(const MadeiraCompositorFrame &source) {
+bool writeCompositorFrame(const MadeiraCompositorFrame &source, uint64_t *publishedSequence = nullptr) {
     static std::mutex compositorWriteMutex;
     std::lock_guard<std::mutex> writeLock(compositorWriteMutex);
     char path[1024]{};
@@ -418,6 +418,7 @@ bool writeCompositorFrame(const MadeiraCompositorFrame &source) {
     ok = ok && writeAt(0, &frame, sizeof(frame));
     ok = ok && writeAt(offsetof(MadeiraCompositorFrame, sequence), &committed, sizeof(committed));
     ok = ok && writeAt(offsetof(MadeiraCompositorFrame, sequenceEnd), &committed, sizeof(committed));
+    if (ok && publishedSequence) *publishedSequence = committed;
     CloseHandle(file);
     return ok;
 }
@@ -1240,19 +1241,28 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(
         frame.flags = 1;
         frame.viewCount = 2;
     }
-    if (!writeCompositorFrame(frame) && endInfo->layerCount != 0)
+    uint64_t publishedSequence = 0;
+    if (!writeCompositorFrame(frame, endInfo->layerCount == 1 ? &publishedSequence : nullptr) &&
+        endInfo->layerCount != 0)
         return XR_ERROR_RUNTIME_FAILURE;
     if (endInfo->layerCount == 1) {
-        const uint64_t ackValue = static_cast<uint64_t>(endInfo->displayTime);
+        // The seqlock's committed sequence is also the GPU acknowledgement
+        // value. The Swift compositor signals this exact value after its
+        // source-texture sample and cache copy have completed.
         for (uint32_t eye = 0; eye < 2; ++eye)
-            usedSwapchains[eye]->compositorAckValues[usedImages[eye]] = ackValue;
+            usedSwapchains[eye]->compositorAckValues[usedImages[eye]] = publishedSequence;
 
-        // The frame packet is a single-slot mailbox. Do not let the game
-        // overwrite it before iOS has sampled the referenced DXMT textures.
-        // This also naturally paces the producer to the phone's display rate.
+        // Single-slot mailbox: keep the producer from publishing a new frame
+        // until iOS has consumed this one. Use a bounded wait and return an
+        // error rather than sleeping forever if the compositor has stopped.
         const uint64_t ackHandle = compositorAckEventHandle();
-        while (!waitForCompositorAck(ackHandle, ackValue, 1000))
+        if (ackHandle == 0) return XR_ERROR_RUNTIME_FAILURE;
+        const ULONGLONG start = GetTickCount64();
+        while (!waitForCompositorAck(ackHandle, publishedSequence, 10)) {
+            if (GetTickCount64() - start >= 2000)
+                return XR_ERROR_RUNTIME_FAILURE;
             Sleep(1);
+        }
         state->lastCompositorAckTime = endInfo->displayTime;
     }
     for (auto *swapchain : state->swapchains)
