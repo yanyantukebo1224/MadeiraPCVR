@@ -2198,7 +2198,7 @@ struct ContentView: View {
                 VRTestScreen(onReady: {
                     guard openXRProbePending else { return }
                     openXRProbePending = false
-                    runWineFullSequence()
+                    runWineFullSequence(beforeWineProcess: { installOpenXRProbeIntoPrefix() })
                 })
             }
         }
@@ -2242,6 +2242,18 @@ struct ContentView: View {
             logStore.log("OpenXR probe executable is missing from the app bundle: \(source.path)", level: .error)
             return
         }
+        setenv("MADEIRA_EXE", "C:\\windows\\system32\\MadeiraOpenXRProbe.exe", 1)
+        unsetenv("MADEIRA_ARGS")
+        unsetenv("MADEIRA_DESKTOP")
+        logStore.log("Opening the native compositor before launching the local OpenXR probe.", level: .success)
+        openXRProbePending = true
+        showVRCompositor = true
+    }
+
+    private func installOpenXRProbeIntoPrefix() -> Bool {
+        let source = Bundle.main.bundleURL
+            .appendingPathComponent("arm64ec-windows")
+            .appendingPathComponent("MadeiraOpenXRProbe.exe")
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         let prefix = documents.appendingPathComponent("wine", isDirectory: true)
         let system32 = prefix
@@ -2255,16 +2267,12 @@ struct ContentView: View {
                 try FileManager.default.removeItem(at: destination)
             }
             try FileManager.default.copyItem(at: source, to: destination)
+            logStore.log("Installed OpenXR probe after Wine prefix seeding.", level: .success)
+            return true
         } catch {
             logStore.log("Could not install the OpenXR probe into the Wine prefix: \(error.localizedDescription)", level: .error)
-            return
+            return false
         }
-        setenv("MADEIRA_EXE", "C:\\windows\\system32\\MadeiraOpenXRProbe.exe", 1)
-        unsetenv("MADEIRA_ARGS")
-        unsetenv("MADEIRA_DESKTOP")
-        logStore.log("Starting the local OpenXR D3D11 stereo probe; keep the compositor screen open.", level: .success)
-        openXRProbePending = true
-        showVRCompositor = true
     }
 
     private var logConsole: some View {
@@ -2785,7 +2793,10 @@ struct ContentView: View {
     /// Debugger stays attached during PE loading so mprotect_exec can use BRK
     /// to prepare code pages. Detach happens after Wine finishes + recovery.
     /// `profile` is a library entry whose launch profile applies to this run.
-    private func runWineFullSequence(profile: LibraryEntry? = nil) {
+    private func runWineFullSequence(
+        profile: LibraryEntry? = nil,
+        beforeWineProcess: (() -> Bool)? = nil
+    ) {
         guard jit_check_debugged() else {
             logStore.log("JIT not enabled. Press 'Enable JIT' first.", level: .error)
             if profile != nil { LibraryModel.shared.launchFailed() }
@@ -3456,6 +3467,21 @@ struct ContentView: View {
                 logStore.log(String(format: "[launch] wineserver ready after %.0f ms", (CFAbsoluteTimeGetCurrent() - waitStart) * 1000))
             } else {
                 Thread.sleep(forTimeInterval: 2.0)
+            }
+            if let beforeWineProcess, !beforeWineProcess() {
+                logStore.log("Wine launch cancelled before process start.", level: .error)
+                SteamOwnedLibrary.shared.sessionChanged(active: false)
+                GOGLibrary.shared.sessionChanged(active: false)
+                ItchLibrary.shared.sessionChanged(active: false)
+                EpicLibrary.shared.sessionChanged(active: false)
+                EALibrary.shared.sessionChanged(active: false)
+                GamepadInput.shared.endPadSession()
+                DispatchQueue.main.async {
+                    ws_log_quiet = 0
+                    logStore.uiPaused = false
+                    heartbeat.invalidate()
+                }
+                return
             }
             winios_phase("wine-start")
             self.startWineProcess()
