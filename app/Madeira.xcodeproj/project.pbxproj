@@ -231,6 +231,7 @@
 		A1005C0F /* SteamWorkshopFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2005C0F /* SteamWorkshopFiles.swift */; };
 		A1005C0E /* SteamWorkshop.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2005C0E /* SteamWorkshop.swift */; };
 		F70000000000000000000001 /* VRRuntimeCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000002 /* VRRuntimeCore.swift */; };
+		F70000000000000000000003 /* VRARKitTrackingProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000004 /* VRARKitTrackingProvider.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -532,6 +533,7 @@
 		A2005C0F /* SteamWorkshopFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteamWorkshopFiles.swift; sourceTree = "<group>"; };
 		A2005C0E /* SteamWorkshop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteamWorkshop.swift; sourceTree = "<group>"; };
 		F70000000000000000000002 /* VRRuntimeCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VRRuntimeCore.swift; sourceTree = "<group>"; };
+		F70000000000000000000004 /* VRARKitTrackingProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VRARKitTrackingProvider.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -719,6 +721,7 @@
 				A2000281 /* Winios/WiniosCursor.c */,
 				A2000243 /* GamepadInput.swift */,
 				F70000000000000000000002 /* VRRuntimeCore.swift */,
+				F70000000000000000000004 /* VRARKitTrackingProvider.swift */,
 				A2000260 /* PadKeyboardMouse.swift */,
 				A2000F51 /* PadAssist.swift */,
 				A2000002 /* ContentView.swift */,
@@ -1185,6 +1188,7 @@
 				A1000281 /* Winios/WiniosCursor.c in Sources */,
 				A1000243 /* GamepadInput.swift in Sources */,
 				F70000000000000000000001 /* VRRuntimeCore.swift in Sources */,
+				F70000000000000000000003 /* VRARKitTrackingProvider.swift in Sources */,
 				A1000260 /* PadKeyboardMouse.swift in Sources */,
 				A1000F51 /* PadAssist.swift in Sources */,
 				A1000002 /* ContentView.swift in Sources */,
