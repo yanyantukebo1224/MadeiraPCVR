@@ -46,6 +46,9 @@ for token in (
     "MADEIRA_VR_COMPOSITOR_ACK_EVENT",
     "encodeAcknowledgement",
     "command.encodeSignalEvent",
+    "let acknowledgementValue = frame.sequence",
+    "lastPresentedSequence",
+    "inFlightSequence",
 ):
     assert token in bridge, f"iOS compositor frame bridge missing {token}"
 
@@ -55,6 +58,9 @@ for token in (
     "madeira_vr_copy_metal_texture",
     "makeTextureView",
     "drawGameFrame",
+    "cachedGameOutputTexture",
+    "drawCachedGameOutput",
+    "makeBlitCommandEncoder",
 ):
     assert token in renderer, f"Metal compositor renderer missing {token}"
 
