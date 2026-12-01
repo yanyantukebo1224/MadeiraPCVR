@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -70,6 +71,37 @@ struct MadeiraTrackingFrame {
 #pragma pack(pop)
 
 constexpr uint32_t kTrackingMagic = 0x4D565231; // "MVR1"
+
+#pragma pack(push, 1)
+struct MadeiraEyeLayer {
+    uint64_t textureHandle;
+    uint32_t arrayIndex;
+    int32_t rectX;
+    int32_t rectY;
+    int32_t rectWidth;
+    int32_t rectHeight;
+    float orientation[4];
+    float position[3];
+    float fov[4];
+};
+struct MadeiraCompositorFrame {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t sequence;
+    uint32_t flags;
+    int64_t displayTime;
+    uint32_t blendMode;
+    uint32_t viewCount;
+    uint64_t sharedEventHandle;
+    uint64_t sharedEventValue;
+    MadeiraEyeLayer eyes[2];
+    uint32_t sequenceEnd;
+};
+#pragma pack(pop)
+
+constexpr uint32_t kCompositorMagic = 0x4D565246; // "MVRF"
+static_assert(sizeof(MadeiraCompositorFrame) == 196, "compositor bridge ABI changed");
+static_assert(offsetof(MadeiraCompositorFrame, sequenceEnd) == 192, "compositor sequence offset changed");
 
 bool readTrackingFrame(MadeiraTrackingFrame *frame) {
     if (!frame) return false;
@@ -245,8 +277,14 @@ struct SwapchainState {
     std::vector<ID3D11Query *> completionQueries;
     std::vector<uint8_t> imageStates; // 0 free, 1 acquired, 2 waited
     std::vector<bool> hasCompletionQueries;
+    std::vector<uintptr_t> nativeTextureHandles;
+    std::vector<uint64_t> compositorAckValues;
     std::deque<uint32_t> acquiredOrder;
     uint32_t nextImage = 0;
+    uint32_t lastReleasedImage = UINT32_MAX;
+    uint32_t arraySize = 1;
+    uint32_t width = 0;
+    uint32_t height = 0;
 };
 
 bool d3d11SwapchainPreviewEnabled() {
@@ -254,6 +292,76 @@ bool d3d11SwapchainPreviewEnabled() {
     return GetEnvironmentVariableA("MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW",
                                    value, sizeof(value)) > 0 &&
            value[0] == '1';
+}
+using MadeiraGetNativeMetalTextureHandle = uintptr_t (WINAPI *)(ID3D11Resource *);
+using MadeiraGetSharedEventInfo = BOOL (WINAPI *)(ID3D11Device *, uintptr_t *, uint64_t *);
+using MadeiraWaitForCompositorAck = BOOL (WINAPI *)(uint64_t, uint64_t, uint64_t);
+
+HMODULE dxmtD3D11Module() {
+    return GetModuleHandleA("d3d11.dll");
+}
+
+uintptr_t nativeMetalTextureHandle(ID3D11Resource *resource) {
+    HMODULE module = dxmtD3D11Module();
+    if (!module) return 0;
+    auto getHandle = reinterpret_cast<MadeiraGetNativeMetalTextureHandle>(
+        GetProcAddress(module, "madeira_dxmt_get_metal_texture_handle"));
+    return getHandle ? getHandle(resource) : 0;
+}
+
+BOOL nativeSharedEventInfo(ID3D11Device *device, uintptr_t *eventHandle, uint64_t *eventValue) {
+    HMODULE module = dxmtD3D11Module();
+    if (!module) return FALSE;
+    auto getInfo = reinterpret_cast<MadeiraGetSharedEventInfo>(
+        GetProcAddress(module, "madeira_dxmt_get_shared_event_info"));
+    return getInfo ? getInfo(device, eventHandle, eventValue) : FALSE;
+}
+
+uint64_t compositorAckEventHandle() {
+    char value[64]{};
+    const DWORD length = GetEnvironmentVariableA("MADEIRA_VR_COMPOSITOR_ACK_EVENT",
+                                                   value, sizeof(value));
+    if (length == 0 || length >= sizeof(value)) return 0;
+    return static_cast<uint64_t>(std::strtoull(value, nullptr, 10));
+}
+
+BOOL waitForCompositorAck(uint64_t eventHandle, uint64_t value, uint64_t timeoutMs) {
+    HMODULE module = dxmtD3D11Module();
+    if (!module) return FALSE;
+    auto wait = reinterpret_cast<MadeiraWaitForCompositorAck>(
+        GetProcAddress(module, "madeira_dxmt_wait_for_compositor_ack"));
+    return wait ? wait(eventHandle, value, timeoutMs) : FALSE;
+}
+
+bool writeCompositorFrame(const MadeiraCompositorFrame &source) {
+    char path[1024]{};
+    const DWORD length = GetEnvironmentVariableA("MADEIRA_VR_COMPOSITOR_FILE",
+                                                   path, sizeof(path));
+    if (length == 0 || length >= sizeof(path)) return false;
+    HANDLE file = CreateFileA(path, GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+
+    auto writeAt = [file](LONGLONG offset, const void *data, DWORD size) {
+        LARGE_INTEGER position{};
+        position.QuadPart = offset;
+        if (!SetFilePointerEx(file, position, nullptr, FILE_BEGIN)) return false;
+        DWORD written = 0;
+        return WriteFile(file, data, size, &written, nullptr) && written == size;
+    };
+
+    MadeiraCompositorFrame frame = source;
+    const uint32_t committed = (frame.sequence & ~1u) + 2u;
+    const uint32_t writing = committed - 1u;
+    frame.sequence = writing;
+    frame.sequenceEnd = writing;
+    bool ok = writeAt(offsetof(MadeiraCompositorFrame, sequence), &writing, sizeof(writing));
+    ok = ok && writeAt(0, &frame, sizeof(frame));
+    ok = ok && writeAt(offsetof(MadeiraCompositorFrame, sequence), &committed, sizeof(committed));
+    ok = ok && writeAt(offsetof(MadeiraCompositorFrame, sequenceEnd), &committed, sizeof(committed));
+    CloseHandle(file);
+    return ok;
 }
 #endif
 
@@ -716,6 +824,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSwapchain(
         state->imageStates.push_back(0);
         state->hasCompletionQueries.push_back(false);
         state->nativeTextureHandles.push_back(nativeMetalTextureHandle(texture));
+        state->compositorAckValues.push_back(0);
     }
     owner->swapchains.push_back(state);
     *swapchain = state->handle;
@@ -788,19 +897,40 @@ XRAPI_ATTR XrResult XRAPI_CALL xrWaitSwapchainImage(
     if (state->acquiredOrder.empty()) return XR_ERROR_CALL_ORDER_INVALID;
     const uint32_t index = state->acquiredOrder.front();
     if (state->imageStates[index] != 1) return XR_ERROR_CALL_ORDER_INVALID;
+
+    const ULONGLONG start = GetTickCount64();
+    auto remainingTimeoutMs = [&]() -> uint64_t {
+        if (info->timeout == XR_INFINITE_DURATION) return 10;
+        const XrDuration elapsed =
+            static_cast<XrDuration>((GetTickCount64() - start) * 1'000'000);
+        if (elapsed >= info->timeout) return 0;
+        const uint64_t remaining = static_cast<uint64_t>(info->timeout - elapsed);
+        return std::min<uint64_t>(10, std::max<uint64_t>(1, (remaining + 999'999) / 1'000'000));
+    };
+
     if (state->hasCompletionQueries[index]) {
-        const ULONGLONG start = GetTickCount64();
         while (true) {
             const HRESULT result = state->session->d3d11Context->GetData(
                 state->completionQueries[index], nullptr, 0, 0);
             if (result == S_OK) break;
             if (FAILED(result)) return XR_ERROR_RUNTIME_FAILURE;
-            if (info->timeout != XR_INFINITE_DURATION &&
-                static_cast<XrDuration>((GetTickCount64() - start) * 1'000'000) >= info->timeout)
-                return XR_TIMEOUT_EXPIRED;
-            Sleep(0);
+            const uint64_t timeoutMs = remainingTimeoutMs();
+            if (timeoutMs == 0) return XR_TIMEOUT_EXPIRED;
+            Sleep(static_cast<DWORD>(timeoutMs));
         }
     }
+
+    const uint64_t ackValue = state->compositorAckValues[index];
+    if (ackValue != 0) {
+        const uint64_t ackHandle = compositorAckEventHandle();
+        if (ackHandle == 0) return XR_ERROR_RUNTIME_FAILURE;
+        while (!waitForCompositorAck(ackHandle, ackValue, remainingTimeoutMs())) {
+            if (remainingTimeoutMs() == 0) return XR_TIMEOUT_EXPIRED;
+            Sleep(1);
+        }
+        state->compositorAckValues[index] = 0;
+    }
+
     state->imageStates[index] = 2;
     return XR_SUCCESS;
 }
@@ -941,6 +1071,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(
     frame.displayTime = endInfo->displayTime;
     frame.blendMode = static_cast<uint32_t>(endInfo->environmentBlendMode);
     frame.viewCount = 0;
+    SwapchainState *usedSwapchains[2] = {nullptr, nullptr};
+    uint32_t usedImages[2] = {UINT32_MAX, UINT32_MAX};
 
     if (endInfo->layerCount == 1) {
         if (endInfo->environmentBlendMode != XR_ENVIRONMENT_BLEND_MODE_OPAQUE)
@@ -981,6 +1113,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(
             MadeiraEyeLayer &out = frame.eyes[eye];
             out.textureHandle = static_cast<uint64_t>(textureHandle);
             out.arrayIndex = view.subImage.imageArrayIndex;
+            usedSwapchains[eye] = swapchain;
+            usedImages[eye] = swapchain->lastReleasedImage;
             out.rectX = rect.offset.x;
             out.rectY = rect.offset.y;
             out.rectWidth = rect.extent.width;
@@ -997,11 +1131,23 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(
             out.fov[2] = view.fov.angleUp;
             out.fov[3] = view.fov.angleDown;
         }
+        uintptr_t sharedEventHandle = 0;
+        uint64_t sharedEventValue = 0;
+        if (!nativeSharedEventInfo(state->d3d11Device, &sharedEventHandle, &sharedEventValue) ||
+            sharedEventHandle == 0 || compositorAckEventHandle() == 0)
+            return XR_ERROR_RUNTIME_FAILURE;
+        frame.sharedEventHandle = static_cast<uint64_t>(sharedEventHandle);
+        frame.sharedEventValue = sharedEventValue;
         frame.flags = 1;
         frame.viewCount = 2;
     }
     if (!writeCompositorFrame(frame) && endInfo->layerCount != 0)
         return XR_ERROR_RUNTIME_FAILURE;
+    if (endInfo->layerCount == 1) {
+        const uint64_t ackValue = static_cast<uint64_t>(endInfo->displayTime);
+        for (uint32_t eye = 0; eye < 2; ++eye)
+            usedSwapchains[eye]->compositorAckValues[usedImages[eye]] = ackValue;
+    }
     for (auto *swapchain : state->swapchains)
         swapchain->lastReleasedImage = UINT32_MAX;
 #endif
