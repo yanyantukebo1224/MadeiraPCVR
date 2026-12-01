@@ -46,8 +46,9 @@ assert "xrAcquireSwapchainImage" in runtime and "xrWaitSwapchainImage" in runtim
 assert "xrReleaseSwapchainImage" in runtime and "xrDestroySwapchain" in runtime
 assert "XR_KHR_D3D11_ENABLE_EXTENSION_NAME" in runtime
 assert "ID3D11Device" in runtime and "CreateTexture2D" in runtime
-assert "xrEnumerateInstanceVersion" in runtime
-assert "XR_MAKE_VERSION(1, 1, 0)" in runtime
+assert "kRuntimeApiVersion = XR_MAKE_VERSION(1, 0, 34)" in runtime
+assert "runtime.runtimeApiVersion" in smoke
+assert "xrEnumerateInstanceVersion" not in runtime
 assert "xrGetD3D11GraphicsRequirementsKHR" in runtime
 assert "IDXGIFactory1" in runtime and "D3D_FEATURE_LEVEL_11_0" in runtime
 assert "D3D11_QUERY_EVENT" in runtime
