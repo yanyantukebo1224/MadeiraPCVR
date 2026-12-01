@@ -332,9 +332,13 @@ final class VRDiagnosticMetalView: UIView {
         displayLink = link
     }
 
-    func stop() {
+    func stopDisplay() {
         displayLink?.invalidate()
         displayLink = nil
+    }
+
+    func stop() {
+        stopDisplay()
         if hasStartedTracking { VRRuntimeSession.shared.stop() }
         hasStartedTracking = false
     }
