@@ -82,6 +82,7 @@ for token in (
     "MADEIRA_OPENXR_TEST_COMPOSITOR",
     "gTestCompositorAckWaitCount",
     "MadeiraOpenXRTestGetAckWaitCount",
+    "MadeiraOpenXRTestGetAckWaitValue",
 ):
     assert token in runtime, f"OpenXR compositor runtime missing {token}"
 
@@ -137,7 +138,7 @@ assert "MADEIRA_OPENXR_TESTING=1" in (ROOT / "openxr-runtime/CMakeLists.txt").re
 for token in ("held[3]", "XR_ERROR_CALL_ORDER_INVALID", "XR_TYPE_FRAME_WAIT_INFO",
               "XR_TYPE_FRAME_BEGIN_INFO", "frameState.shouldRender != XR_TRUE",
               "TestCompositorFrame", "XR_TYPE_COMPOSITION_LAYER_PROJECTION",
-              "MadeiraOpenXRTestGetAckWaitCount", "packet.sequenceEnd"):
+              "MadeiraOpenXRTestGetAckWaitCount", "MadeiraOpenXRTestGetAckWaitValue", "packet.sequenceEnd"):
     assert token in smoke, f"Windows D3D11 smoke test missing {token}"
 assert "openxr_loader.dll" in (ROOT / "build/openxr-runtime/build.sh").read_text()
 assert "openxr_loader.dll" in (ROOT / "tools/build/runtime-components.json").read_text()
