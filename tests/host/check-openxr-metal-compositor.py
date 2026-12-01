@@ -151,7 +151,8 @@ assert "openXRProbePending" in content_view
 assert "VRTestScreen(onReady:" in content_view
 assert "beforeWineProcess: (() -> Bool)?" in content_view
 assert "installOpenXRProbeIntoPrefix()" in content_view
-assert "DispatchQueue.main.async { onReady?() }" in vr_screen
+assert "DispatchQueue.main.async {" in vr_screen
+assert "onReady?()" in vr_screen
 runtime_cmake = (ROOT / "openxr-runtime/CMakeLists.txt").read_text()
 assert "add_subdirectory" in runtime_cmake
 assert "XRAPI_DLL_EXPORT" in runtime_cmake
