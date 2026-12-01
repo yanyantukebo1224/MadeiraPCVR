@@ -45,6 +45,22 @@ if(WIN32)
     set_target_properties(MadeiraOpenXRRuntime PROPERTIES PREFIX "")
 endif()
 
+if(WIN32)
+    # Standalone x64 OpenXR workload used to validate the full app-facing
+    # loader/runtime/D3D11 projection path. The ARM64EC packaging build keeps
+    # BUILD_TESTING=OFF and compiles its probe with the dedicated llvm-mingw
+    # toolchain in build/openxr-runtime/build.sh.
+    add_executable(MadeiraOpenXRProbe ../tests/openxr-smoke-game/main.cpp)
+    target_include_directories(MadeiraOpenXRProbe PRIVATE
+        "${openxr_sdk_SOURCE_DIR}/include"
+    )
+    target_compile_features(MadeiraOpenXRProbe PRIVATE cxx_std_17)
+    target_link_libraries(MadeiraOpenXRProbe PRIVATE d3d11 dxgi)
+    set_target_properties(MadeiraOpenXRProbe PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    )
+endif()
+
 configure_file(runtime_manifest.json runtime_manifest.json COPYONLY)
 
 include(CTest)
