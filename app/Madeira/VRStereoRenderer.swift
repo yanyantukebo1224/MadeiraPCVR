@@ -1,0 +1,342 @@
+import Foundation
+import Metal
+import QuartzCore
+import simd
+import UIKit
+
+/// Two independently rendered eye images composed side-by-side for a phone viewer.
+/// The scene is deliberately diagnostic; game swapchain images are connected by
+/// the OpenXR graphics bridge, not by copying this preview scene.
+final class VRStereoRenderer {
+    private struct Vertex {
+        var position: SIMD4<Float>
+        var color: SIMD4<Float>
+    }
+
+    private struct Uniforms {
+        var mvp: simd_float4x4
+    }
+
+    private let device: MTLDevice
+    private let queue: MTLCommandQueue
+    private let scenePipeline: MTLRenderPipelineState
+    private let compositePipeline: MTLRenderPipelineState
+    private let sampler: MTLSamplerState
+    private var leftEye: MTLTexture?
+    private var rightEye: MTLTexture?
+    private var eyeSize = CGSize.zero
+    private let vertices: [Vertex]
+
+    var interpupillaryDistance: Float = 0.064
+    var horizontalFieldOfView: Float = .pi / 2
+
+    init?(layer: CAMetalLayer) {
+        guard let device = MTLCreateSystemDefaultDevice(),
+              let queue = device.makeCommandQueue() else { return nil }
+        self.device = device
+        self.queue = queue
+        layer.device = device
+        layer.pixelFormat = .bgra8Unorm
+        layer.framebufferOnly = false
+        layer.contentsScale = UIScreen.main.scale
+
+        let source = Self.shaderSource
+        guard let library = try? device.makeLibrary(source: source, options: nil),
+              let sceneVertex = library.makeFunction(name: "vr_scene_vertex"),
+              let sceneFragment = library.makeFunction(name: "vr_scene_fragment"),
+              let compositeVertex = library.makeFunction(name: "vr_composite_vertex"),
+              let compositeFragment = library.makeFunction(name: "vr_composite_fragment") else {
+            return nil
+        }
+
+        let sceneDescriptor = MTLRenderPipelineDescriptor()
+        sceneDescriptor.vertexFunction = sceneVertex
+        sceneDescriptor.fragmentFunction = sceneFragment
+        sceneDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+        guard let scenePipeline = try? device.makeRenderPipelineState(descriptor: sceneDescriptor) else {
+            return nil
+        }
+        self.scenePipeline = scenePipeline
+
+        let compositeDescriptor = MTLRenderPipelineDescriptor()
+        compositeDescriptor.vertexFunction = compositeVertex
+        compositeDescriptor.fragmentFunction = compositeFragment
+        compositeDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+        guard let compositePipeline = try? device.makeRenderPipelineState(descriptor: compositeDescriptor) else {
+            return nil
+        }
+        self.compositePipeline = compositePipeline
+
+        let samplerDescriptor = MTLSamplerDescriptor()
+        samplerDescriptor.minFilter = .linear
+        samplerDescriptor.magFilter = .linear
+        guard let sampler = device.makeSamplerState(descriptor: samplerDescriptor) else { return nil }
+        self.sampler = sampler
+        self.vertices = Self.makeDiagnosticGrid()
+    }
+
+    func resize(to drawableSize: CGSize) {
+        let width = max(2, Int(drawableSize.width) / 2)
+        let height = max(2, Int(drawableSize.height))
+        let size = CGSize(width: width, height: height)
+        guard size != eyeSize || leftEye == nil || rightEye == nil else { return }
+
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        descriptor.storageMode = .private
+        descriptor.usage = [.renderTarget, .shaderRead]
+        leftEye = device.makeTexture(descriptor: descriptor)
+        rightEye = device.makeTexture(descriptor: descriptor)
+        eyeSize = size
+    }
+
+    func draw(to layer: CAMetalLayer, frame: VRRuntimeFrame?) {
+        guard let drawable = layer.nextDrawable(),
+              let leftEye, let rightEye,
+              let command = queue.makeCommandBuffer() else { return }
+
+        let pose = frame?.tracking.headPose ?? .identity
+        let aspect = Float(eyeSize.width / max(eyeSize.height, 1))
+        let projection = Self.projection(
+            horizontalFOV: horizontalFieldOfView,
+            aspect: aspect,
+            near: 0.05,
+            far: 50
+        )
+
+        renderEye(
+            texture: leftEye,
+            pose: pose,
+            eyeOffset: -interpupillaryDistance * 0.5,
+            projection: projection,
+            command: command
+        )
+        renderEye(
+            texture: rightEye,
+            pose: pose,
+            eyeOffset: interpupillaryDistance * 0.5,
+            projection: projection,
+            command: command
+        )
+        composite(left: leftEye, right: rightEye, drawable: drawable, command: command)
+        command.present(drawable)
+        command.commit()
+    }
+
+    private func renderEye(
+        texture: MTLTexture,
+        pose: VRPose,
+        eyeOffset: Float,
+        projection: simd_float4x4,
+        command: MTLCommandBuffer
+    ) {
+        let eyeRotation = simd_float4x4(pose.orientation)
+        let eyeTranslation = pose.position + simd_act(
+            pose.orientation,
+            SIMD3<Float>(eyeOffset, 0, 0)
+        )
+        var worldFromEye = eyeRotation
+        worldFromEye.columns.3 = SIMD4<Float>(eyeTranslation.x, eyeTranslation.y, eyeTranslation.z, 1)
+        let uniforms = Uniforms(mvp: projection * simd_inverse(worldFromEye))
+
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = texture
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0.025, green: 0.035, blue: 0.06, alpha: 1)
+
+        guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
+        encoder.setRenderPipelineState(scenePipeline)
+        encoder.setVertexBytes(vertices, length: MemoryLayout<Vertex>.stride * vertices.count, index: 0)
+        var uniformsCopy = uniforms
+        encoder.setVertexBytes(&uniformsCopy, length: MemoryLayout<Uniforms>.stride, index: 1)
+        encoder.drawPrimitives(type: .line, vertexStart: 0, vertexCount: vertices.count)
+        encoder.endEncoding()
+    }
+
+    private func composite(
+        left: MTLTexture,
+        right: MTLTexture,
+        drawable: CAMetalDrawable,
+        command: MTLCommandBuffer
+    ) {
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = drawable.texture
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+        guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
+        encoder.setRenderPipelineState(compositePipeline)
+        encoder.setFragmentSamplerState(sampler, index: 0)
+
+        var eye: UInt32 = 0
+        encoder.setVertexBytes(&eye, length: MemoryLayout<UInt32>.size, index: 0)
+        encoder.setFragmentTexture(left, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
+
+        eye = 1
+        encoder.setVertexBytes(&eye, length: MemoryLayout<UInt32>.size, index: 0)
+        encoder.setFragmentTexture(right, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
+        encoder.endEncoding()
+    }
+
+    private static func projection(
+        horizontalFOV: Float,
+        aspect: Float,
+        near: Float,
+        far: Float
+    ) -> simd_float4x4 {
+        let halfWidth = tan(horizontalFOV * 0.5)
+        let halfHeight = halfWidth / max(aspect, 0.01)
+        let x = 1 / halfWidth
+        let y = 1 / halfHeight
+        let z = far / (near - far)
+        return simd_float4x4(columns: (
+            SIMD4<Float>(x, 0, 0, 0),
+            SIMD4<Float>(0, y, 0, 0),
+            SIMD4<Float>(0, 0, z, -1),
+            SIMD4<Float>(0, 0, near * z, 0)
+        ))
+    }
+
+    private static func makeDiagnosticGrid() -> [Vertex] {
+        var result: [Vertex] = []
+        let grid = SIMD4<Float>(0.18, 0.34, 0.48, 1)
+        let axisX = SIMD4<Float>(0.95, 0.28, 0.25, 1)
+        let axisZ = SIMD4<Float>(0.25, 0.8, 0.42, 1)
+        func addLine(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ color: SIMD4<Float>) {
+            result.append(Vertex(position: SIMD4(a.x, a.y, a.z, 1), color: color))
+            result.append(Vertex(position: SIMD4(b.x, b.y, b.z, 1), color: color))
+        }
+
+        for i in -10...10 {
+            let p = Float(i) * 0.5
+            addLine(SIMD3(p, -1.5, -1), SIMD3(p, -1.5, -11), grid)
+            addLine(SIMD3(-5, -1.5, -1 - p), SIMD3(5, -1.5, -1 - p), grid)
+        }
+        addLine(SIMD3(-5, -1.5, -2), SIMD3(5, -1.5, -2), axisX)
+        addLine(SIMD3(0, -1.5, -1), SIMD3(0, -1.5, -11), axisZ)
+        addLine(SIMD3(0, -1.5, -3), SIMD3(0, 1.5, -3), SIMD4(0.35, 0.55, 1, 1))
+        return result
+    }
+
+    private static let shaderSource = """
+    #include <metal_stdlib>
+    using namespace metal;
+
+    struct VRVertex { float4 position; float4 color; };
+    struct VRUniforms { float4x4 mvp; };
+    struct VRStage { float4 position [[position]]; float4 color; };
+
+    vertex VRStage vr_scene_vertex(
+        uint id [[vertex_id]],
+        const device VRVertex *vertices [[buffer(0)]],
+        constant VRUniforms &uniforms [[buffer(1)]]
+    ) {
+        VRStage out;
+        out.position = uniforms.mvp * vertices[id].position;
+        out.color = vertices[id].color;
+        return out;
+    }
+
+    fragment float4 vr_scene_fragment(VRStage in [[stage_in]]) {
+        return in.color;
+    }
+
+    struct CompositeStage {
+        float4 position [[position]];
+        float2 uv;
+    };
+
+    vertex CompositeStage vr_composite_vertex(
+        uint id [[vertex_id]],
+        constant uint &eye [[buffer(0)]]
+    ) {
+        const float2 leftPositions[6] = {
+            float2(-1,-1), float2(0,-1), float2(0,1),
+            float2(-1,-1), float2(0,1), float2(-1,1)
+        };
+        const float2 rightPositions[6] = {
+            float2(0,-1), float2(1,-1), float2(1,1),
+            float2(0,-1), float2(1,1), float2(0,1)
+        };
+        const float2 uvs[6] = {
+            float2(0,1), float2(1,1), float2(1,0),
+            float2(0,1), float2(1,0), float2(0,0)
+        };
+        CompositeStage out;
+        out.position = float4(eye == 0 ? leftPositions[id] : rightPositions[id], 0, 1);
+        out.uv = uvs[id];
+        return out;
+    }
+
+    fragment float4 vr_composite_fragment(
+        CompositeStage in [[stage_in]],
+        texture2d<float> eyeTexture [[texture(0)]],
+        sampler textureSampler [[sampler(0)]]
+    ) {
+        return eyeTexture.sample(textureSampler, in.uv);
+    }
+    """
+}
+
+/// UIView owns the display link and the CAMetalLayer used for the phone's SBS preview.
+final class VRDiagnosticMetalView: UIView {
+    override class var layerClass: AnyClass { CAMetalLayer.self }
+    private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+    private var renderer: VRStereoRenderer?
+    private var displayLink: CADisplayLink?
+    private var hasStartedTracking = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        contentScaleFactor = UIScreen.main.scale
+        renderer = VRStereoRenderer(layer: metalLayer)
+        metalLayer.drawableSize = CGSize(
+            width: bounds.width * contentScaleFactor,
+            height: bounds.height * contentScaleFactor
+        )
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        metalLayer.drawableSize = CGSize(
+            width: bounds.width * contentScaleFactor,
+            height: bounds.height * contentScaleFactor
+        )
+        renderer?.resize(to: metalLayer.drawableSize)
+    }
+
+    func start() {
+        guard displayLink == nil else { return }
+        hasStartedTracking = VRRuntimeSession.shared.start()
+        let link = CADisplayLink(target: self, selector: #selector(drawFrame))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 60)
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    func stop() {
+        displayLink?.invalidate()
+        displayLink = nil
+        if hasStartedTracking { VRRuntimeSession.shared.stop() }
+        hasStartedTracking = false
+    }
+
+    @objc private func drawFrame() {
+        renderer?.resize(to: metalLayer.drawableSize)
+        renderer?.draw(to: metalLayer, frame: VRRuntimeSession.shared.snapshot())
+    }
+
+    deinit {
+        displayLink?.invalidate()
+    }
+}
