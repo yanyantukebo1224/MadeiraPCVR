@@ -29,7 +29,7 @@ for token in (
 
 patch_lines = patch.splitlines()
 for index, line in enumerate(patch_lines):
-    match = re.match(r"@@ -(\\d+),(\\d+) \\+(\\d+),(\\d+) @@", line)
+    match = re.match(r"@@ -(\d+),(\d+) \+(\d+),(\d+) @@", line)
     if not match:
         continue
     expected_old, expected_new = int(match.group(2)), int(match.group(4))
