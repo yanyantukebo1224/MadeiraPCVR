@@ -5,6 +5,9 @@
 #include <openxr/openxr_loader_negotiation.h>
 
 #if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #define XR_USE_PLATFORM_WIN32
 #define XR_USE_GRAPHICS_API_D3D11
 #define WIN32_LEAN_AND_MEAN
@@ -772,7 +775,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrAcquireSwapchainImage(
 XRAPI_ATTR XrResult XRAPI_CALL xrWaitSwapchainImage(
     XrSwapchain swapchain, const XrSwapchainImageWaitInfo *info
 ) {
-    if (!swapchain || !info || info->type != XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO)
+    if (!swapchain || !info || info->type != XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO ||
+        (info->timeout < 0 && info->timeout != XR_INFINITE_DURATION))
         return XR_ERROR_VALIDATION_FAILURE;
     auto *state = reinterpret_cast<SwapchainState *>(swapchain);
     if (state->acquiredOrder.empty()) return XR_ERROR_CALL_ORDER_INVALID;
@@ -782,7 +786,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrWaitSwapchainImage(
         const ULONGLONG start = GetTickCount64();
         while (true) {
             const HRESULT result = state->session->d3d11Context->GetData(
-                state->completionQueries[index], nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH);
+                state->completionQueries[index], nullptr, 0, 0);
             if (result == S_OK) break;
             if (FAILED(result)) return XR_ERROR_RUNTIME_FAILURE;
             if (info->timeout != XR_INFINITE_DURATION &&
