@@ -19,6 +19,7 @@ final class VRRuntimeSession {
     private let controllerProvider: VRGameControllerInputProvider
     private let lock = NSLock()
     private var running = false
+    private var bridgePublisher: DispatchSourceTimer?
     private var observers: [NSObjectProtocol] = []
 
     init(
@@ -63,6 +64,7 @@ final class VRRuntimeSession {
         running = true
         lock.unlock()
         assignNewControllers()
+        startBridgePublisher()
         return true
     }
 
@@ -70,8 +72,32 @@ final class VRRuntimeSession {
         lock.lock()
         let wasRunning = running
         running = false
+        let publisher = bridgePublisher
+        bridgePublisher = nil
         lock.unlock()
+        publisher?.cancel()
+        VRTrackingFileBridge.shared.publishUnavailable()
         if wasRunning { trackingProvider.stop() }
+    }
+
+    private func startBridgePublisher() {
+        _ = VRTrackingFileBridge.shared.prepare()
+        let timer = DispatchSource.makeTimerSource(
+            queue: DispatchQueue(label: "Madeira.VR.BridgePublisher", qos: .userInteractive)
+        )
+        timer.schedule(deadline: .now(), repeating: .milliseconds(16), leeway: .milliseconds(2))
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            if let frame = self.snapshot() {
+                VRTrackingFileBridge.shared.publish(frame)
+            } else {
+                VRTrackingFileBridge.shared.publishUnavailable()
+            }
+        }
+        lock.lock()
+        bridgePublisher = timer
+        lock.unlock()
+        timer.resume()
     }
 
     /// Resets the local play-space origin to the current camera pose.
