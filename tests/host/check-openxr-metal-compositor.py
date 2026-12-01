@@ -150,6 +150,7 @@ assert '["dock","windows","openxr-runtime","mesa-d3d12","vulkan-pe"]' in workflo
 assert "MadeiraOpenXRProbe.exe" in (ROOT / "build/openxr-runtime/build.sh").read_text()
 assert "MadeiraOpenXRProbe.exe" in (ROOT / "tools/build/runtime-components.json").read_text()
 assert "OpenXR D3D11 stereo probe" in content_view
+assert "frameNumber < 1800" in (ROOT / "tests/openxr-smoke-game/main.cpp").read_text()
 assert "openXRProbePending" in content_view
 assert "VRTestScreen(onReady:" in content_view
 assert "beforeWineProcess: (() -> Bool)?" in content_view
