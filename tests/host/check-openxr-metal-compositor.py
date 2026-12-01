@@ -6,6 +6,8 @@ import re
 ROOT = Path(__file__).resolve().parents[2]
 runtime = (ROOT / "openxr-runtime/src/runtime.cpp").read_text()
 smoke = (ROOT / "openxr-runtime/tests/runtime_smoke.cpp").read_text()
+vr_screen = (ROOT / "app/Madeira/VRTestScreen.swift").read_text()
+content_view = (ROOT / "app/Madeira/ContentView.swift").read_text()
 patch = (ROOT / "build/dxmt-patches/0002-openxr-metal-texture-export.patch").read_text()
 bridge = (ROOT / "app/Madeira/VRCompositorFrameBridge.swift").read_text()
 renderer = (ROOT / "app/Madeira/VRStereoRenderer.swift").read_text()
@@ -112,6 +114,12 @@ assert "madeira_vr_copy_metal_shared_event" in shim_m
 assert "VRCompositorFrameBridge.shared.prepare()" in tracking
 assert 'unsetenv("DXMT_REMOTE_METAL")' in bridge
 assert "VRCompositorFrameBridge.swift in Sources" in project
+for token in ("var onReady: (() -> Void)?", "onReady?()", "interactiveDismissDisabled(wineSessionActive)",
+              ".disabled(running)"):
+    assert token in vr_screen, f"VR compositor screen lifecycle missing {token}"
+for token in ("launchOpenXRProbe()", "VRTestScreen(onReady:", "MadeiraOpenXRProbe.exe",
+              "openXRProbePending = true", "keep the compositor screen open"):
+    assert token in content_view, f"OpenXR probe launch flow missing {token}"
 assert "apply --check" in patch_apply
 assert "build/dxmt-patches/apply.sh" in windows_build
 assert "dxmt-openxr-patch-check:" in workflow
