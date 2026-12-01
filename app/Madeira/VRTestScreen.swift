@@ -18,6 +18,7 @@ private struct VRStereoSurface: UIViewRepresentable {
 /// Internal diagnostic screen opened with madeira://vr-test.
 /// The SBS output is intended for a simple phone viewer and is not a calibrated headset profile.
 struct VRTestScreen: View {
+    var onReady: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -77,5 +78,11 @@ struct VRTestScreen: View {
         }
         .preferredColorScheme(.dark)
         .statusBarHidden()
+        .onAppear {
+            // VRStereoSurface.makeUIView starts ARKit and the 16 ms tracking
+            // publisher. Defer the optional launch callback one run-loop turn
+            // so the Metal display link is installed before Wine begins.
+            DispatchQueue.main.async { onReady?() }
+        }
     }
 }
