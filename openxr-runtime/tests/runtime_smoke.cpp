@@ -130,7 +130,7 @@ static int runD3D11SwapchainSmoke() {
         gipa, XR_NULL_HANDLE, "xrEnumerateInstanceVersion");
     uint32_t runtimeApiVersion = 0;
     if (!enumerateVersion) {
-        std::cerr << "D3D11 smoke: xrEnumerateInstanceVersion was not returned by GIPA\\n";
+        std::cerr << "D3D11 smoke: xrEnumerateInstanceVersion was not returned by GIPA" << std::endl;
         return 6;
     }
     const XrResult versionResult = enumerateVersion(&runtimeApiVersion);
