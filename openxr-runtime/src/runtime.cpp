@@ -311,6 +311,18 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateInstance(
     return XR_SUCCESS;
 }
 
+XRAPI_ATTR XrResult XRAPI_CALL xrGetInstanceProperties(
+    XrInstance instance,
+    XrInstanceProperties *properties
+) {
+    if (!instance || !properties || properties->type != XR_TYPE_INSTANCE_PROPERTIES)
+        return XR_ERROR_VALIDATION_FAILURE;
+    properties->runtimeVersion = XR_MAKE_VERSION(1, 0, 34);
+    std::strncpy(properties->runtimeName, "Madeira OpenXR Runtime", XR_MAX_RUNTIME_NAME_SIZE - 1);
+    properties->runtimeName[XR_MAX_RUNTIME_NAME_SIZE - 1] = '\\0';
+    return XR_SUCCESS;
+}
+
 XRAPI_ATTR XrResult XRAPI_CALL xrDestroyInstance(XrInstance instance) {
     if (instance == XR_NULL_HANDLE) return XR_ERROR_HANDLE_INVALID;
     auto *state = instanceState(instance);
@@ -461,6 +473,14 @@ XRAPI_ATTR XrResult XRAPI_CALL xrBeginSession(
         return XR_ERROR_VIEW_CONFIGURATION_TYPE_UNSUPPORTED;
     state->running = true;
     queueSessionEvent(state, XR_SESSION_STATE_FOCUSED);
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrRequestExitSession(XrSession session) {
+    if (!session) return XR_ERROR_HANDLE_INVALID;
+    auto *state = sessionState(session);
+    if (!state->running) return XR_ERROR_SESSION_NOT_RUNNING;
+    queueSessionEvent(state, XR_SESSION_STATE_STOPPING);
     return XR_SUCCESS;
 }
 
@@ -688,6 +708,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateActionSet(
 XRAPI_ATTR XrResult XRAPI_CALL xrDestroyActionSet(XrActionSet actionSet) {
     if (!actionSet) return XR_ERROR_HANDLE_INVALID;
     auto *state = reinterpret_cast<ActionSetState *>(actionSet);
+    if (state->instance->sessionCount != 0) return XR_ERROR_CALL_ORDER_INVALID;
     for (auto *action : state->actions) {
         state->instance->actionBindings.erase(action->handle);
         delete action;
@@ -704,10 +725,19 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateAction(
     if (!actionSet || !createInfo || !action ||
         createInfo->type != XR_TYPE_ACTION_CREATE_INFO)
         return XR_ERROR_VALIDATION_FAILURE;
-    if (createInfo->actionType < XR_ACTION_TYPE_BOOLEAN_INPUT ||
-        createInfo->actionType > XR_ACTION_TYPE_VIBRATION_OUTPUT)
-        return XR_ERROR_ACTION_TYPE_MISMATCH;
+    switch (createInfo->actionType) {
+        case XR_ACTION_TYPE_BOOLEAN_INPUT:
+        case XR_ACTION_TYPE_FLOAT_INPUT:
+        case XR_ACTION_TYPE_VECTOR2F_INPUT:
+        case XR_ACTION_TYPE_POSE_INPUT:
+        case XR_ACTION_TYPE_VIBRATION_OUTPUT:
+            break;
+        default:
+            return XR_ERROR_ACTION_TYPE_MISMATCH;
+    }
     auto *owner = reinterpret_cast<ActionSetState *>(actionSet);
+    if (createInfo->countSubactionPaths > 0 && !createInfo->subactionPaths)
+        return XR_ERROR_VALIDATION_FAILURE;
     auto *state = new (std::nothrow) ActionState();
     if (!state) return XR_ERROR_OUT_OF_MEMORY;
     state->set = owner;
@@ -732,6 +762,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateAction(
 XRAPI_ATTR XrResult XRAPI_CALL xrDestroyAction(XrAction action) {
     if (!action) return XR_ERROR_HANDLE_INVALID;
     auto *state = reinterpret_cast<ActionState *>(action);
+    if (state->set->instance->sessionCount != 0) return XR_ERROR_CALL_ORDER_INVALID;
     auto &actions = state->set->actions;
     actions.erase(std::remove(actions.begin(), actions.end(), state), actions.end());
     state->set->instance->actionBindings.erase(action);
@@ -746,6 +777,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrSuggestInteractionProfileBindings(
     if (!instance || !suggested || suggested->type != XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING)
         return XR_ERROR_VALIDATION_FAILURE;
     auto *owner = instanceState(instance);
+    if (suggested->countSuggestedBindings > 0 && !suggested->suggestedBindings)
+        return XR_ERROR_VALIDATION_FAILURE;
     owner->currentInteractionProfile = suggested->interactionProfile;
     for (uint32_t i = 0; i < suggested->countSuggestedBindings; ++i) {
         const auto &binding = suggested->suggestedBindings[i];
@@ -764,6 +797,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrAttachSessionActionSets(
         return XR_ERROR_VALIDATION_FAILURE;
     auto *owner = sessionState(session);
     if (!owner->actionSets.empty()) return XR_ERROR_ACTIONSETS_ALREADY_ATTACHED;
+    if (attachInfo->countActionSets > 0 && !attachInfo->actionSets)
+        return XR_ERROR_VALIDATION_FAILURE;
     for (uint32_t i = 0; i < attachInfo->countActionSets; ++i) {
         auto *set = reinterpret_cast<ActionSetState *>(attachInfo->actionSets[i]);
         if (!set || set->instance != owner->instance) return XR_ERROR_HANDLE_INVALID;
@@ -781,6 +816,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrSyncActions(
     auto *owner = sessionState(session);
     if (owner->actionSets.empty()) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
     if (!owner->running) return XR_ERROR_SESSION_NOT_RUNNING;
+    if (syncInfo->countActiveActionSets > 0 && !syncInfo->activeActionSets)
+        return XR_ERROR_VALIDATION_FAILURE;
     owner->lastSyncTime = monotonicNow();
     return XR_SUCCESS;
 }
@@ -1000,6 +1037,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetInstanceProcAddr(
     MADEIRA_XR_PROC(xrGetInstanceProcAddr)
     MADEIRA_XR_PROC(xrEnumerateInstanceExtensionProperties)
     MADEIRA_XR_PROC(xrCreateInstance)
+    MADEIRA_XR_PROC(xrGetInstanceProperties)
     MADEIRA_XR_PROC(xrDestroyInstance)
     MADEIRA_XR_PROC(xrGetSystem)
     MADEIRA_XR_PROC(xrGetSystemProperties)
@@ -1009,6 +1047,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetInstanceProcAddr(
     MADEIRA_XR_PROC(xrCreateSession)
     MADEIRA_XR_PROC(xrDestroySession)
     MADEIRA_XR_PROC(xrBeginSession)
+    MADEIRA_XR_PROC(xrRequestExitSession)
     MADEIRA_XR_PROC(xrEndSession)
     MADEIRA_XR_PROC(xrWaitFrame)
     MADEIRA_XR_PROC(xrBeginFrame)
