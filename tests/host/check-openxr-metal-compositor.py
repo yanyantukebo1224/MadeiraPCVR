@@ -25,8 +25,8 @@ for token in (
     assert token in patch, f"DXMT patch missing {token}"
 
 for token in (
-    "sizeof(MadeiraCompositorFrame) == 196",
-    "offsetof(MadeiraCompositorFrame, sequenceEnd) == 192",
+    "sizeof(MadeiraCompositorFrame) == 204",
+    "offsetof(MadeiraCompositorFrame, sequenceEnd) == 196",
     "nativeMetalTextureHandle",
     "nativeSharedEventInfo",
     "waitForCompositorAck",
@@ -38,11 +38,11 @@ for token in (
     assert token in runtime, f"OpenXR compositor runtime missing {token}"
 
 for token in (
-    "byteCount = 196",
-    "Self.u32(bytes, 192)",
-    "let base = 48 + index * 72",
-    "sharedEventHandle: Self.u64(bytes, 32)",
-    "sharedEventValue: Self.u64(bytes, 40)",
+    "byteCount = 204",
+    "Self.u64(bytes, 196)",
+    "let base = 52 + index * 72",
+    "sharedEventHandle: Self.u64(bytes, 36)",
+    "sharedEventValue: Self.u64(bytes, 44)",
     "MADEIRA_VR_COMPOSITOR_ACK_EVENT",
     "encodeAcknowledgement",
     "command.encodeSignalEvent",
