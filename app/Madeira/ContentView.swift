@@ -2234,12 +2234,15 @@ struct ContentView: View {
             .appendingPathComponent("arm64ec-windows")
             .appendingPathComponent("MadeiraOpenXRProbe.exe")
         guard FileManager.default.fileExists(atPath: source.path) else {
-            logStore.log("OpenXR probe executable is missing from the app bundle: \\(source.path)", level: .error)
+            logStore.log("OpenXR probe executable is missing from the app bundle: \(source.path)", level: .error)
             return
         }
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         let prefix = documents.appendingPathComponent("wine", isDirectory: true)
-        let system32 = prefix.appendingPathComponent("drive_c/windows/system32", isDirectory: true)
+        let system32 = prefix
+            .appendingPathComponent("drive_c", isDirectory: true)
+            .appendingPathComponent("windows", isDirectory: true)
+            .appendingPathComponent("system32", isDirectory: true)
         let destination = system32.appendingPathComponent("MadeiraOpenXRProbe.exe")
         do {
             try FileManager.default.createDirectory(at: system32, withIntermediateDirectories: true)
@@ -2248,7 +2251,7 @@ struct ContentView: View {
             }
             try FileManager.default.copyItem(at: source, to: destination)
         } catch {
-            logStore.log("Could not install the OpenXR probe into the Wine prefix: \\(error.localizedDescription)", level: .error)
+            logStore.log("Could not install the OpenXR probe into the Wine prefix: \(error.localizedDescription)", level: .error)
             return
         }
         setenv("MADEIRA_EXE", "C:\\windows\\system32\\MadeiraOpenXRProbe.exe", 1)
