@@ -749,7 +749,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetD3D11GraphicsRequirementsKHR(
 }
 #else
 XRAPI_ATTR XrResult XRAPI_CALL xrGetD3D11GraphicsRequirementsKHR(
-    XrInstance, XrSystemId, XrGraphicsRequirementsD3D11KHR *
+    XrInstance, XrSystemId, void *
 ) { return XR_ERROR_FUNCTION_UNSUPPORTED; }
 #endif
 
