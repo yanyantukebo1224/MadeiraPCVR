@@ -59,6 +59,14 @@ final class VRRuntimeSession {
     /// Starts local ARKit tracking and observes GameController devices.
     @discardableResult
     func start() -> Bool {
+        lock.lock()
+        let alreadyRunning = running
+        lock.unlock()
+        if alreadyRunning {
+            startBridgePublisher()
+            return true
+        }
+
         guard trackingProvider.start() else { return false }
         lock.lock()
         running = true
@@ -81,6 +89,11 @@ final class VRRuntimeSession {
     }
 
     private func startBridgePublisher() {
+        lock.lock()
+        let alreadyPublishing = bridgePublisher != nil
+        lock.unlock()
+        if alreadyPublishing { return }
+
         _ = VRTrackingFileBridge.shared.prepare()
         let timer = DispatchSource.makeTimerSource(
             queue: DispatchQueue(label: "Madeira.VR.BridgePublisher", qos: .userInteractive)
@@ -95,9 +108,14 @@ final class VRRuntimeSession {
             }
         }
         lock.lock()
-        bridgePublisher = timer
-        lock.unlock()
-        timer.resume()
+        if bridgePublisher == nil {
+            bridgePublisher = timer
+            lock.unlock()
+            timer.resume()
+        } else {
+            lock.unlock()
+            timer.cancel()
+        }
     }
 
     /// Resets the local play-space origin to the current camera pose.
