@@ -119,6 +119,7 @@ for token in (
     "drawCachedGameOutput",
     "makeBlitCommandEncoder",
     "gameFrame.runtimeRestarted",
+    r"frame.eyes.map(\.textureHandle)",
     "acknowledgeDroppedFrame",
     "encodeDroppedFrameAcknowledgement",
     "DXMT eye-texture import failed",
