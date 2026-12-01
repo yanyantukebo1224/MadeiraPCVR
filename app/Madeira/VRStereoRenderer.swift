@@ -175,7 +175,7 @@ final class VRStereoRenderer {
             base = imported
         }
 
-        guard eye.arrayIndex < base.arrayLength else { return nil }
+        guard Int(eye.arrayIndex) < base.arrayLength else { return nil }
         if base.textureType == .type2D && eye.arrayIndex == 0 {
             return base
         }
