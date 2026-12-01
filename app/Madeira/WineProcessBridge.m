@@ -677,7 +677,7 @@ static void madeira_ensure_dosdevice_link(NSString *dosdevices, NSString *driveN
 
 /* Register the app-bundled OpenXR runtime in this Wine prefix before wineserver
  * loads system.reg. The manifest and DLL live together in arm64ec-windows;
- * the guest reaches the app bundle through Wine's Z: mapping. */
+ * the guest reaches the app bundle through the dedicated Wine M: mapping. */
 static void madeira_register_openxr_runtime(NSString *prefix)
 {
     NSString *manifest = [[NSBundle mainBundle] pathForResource:@"MadeiraOpenXRRuntime"
