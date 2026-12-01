@@ -14,6 +14,7 @@ struct VRCompositorEyeFrame {
 
 struct VRCompositorFrame {
     let sequence: UInt32
+    let isActive: Bool
     let displayTime: Int64
     let sharedEventHandle: UInt64
     let sharedEventValue: UInt64
@@ -30,6 +31,7 @@ final class VRCompositorFrameBridge {
     private let lock = NSLock()
     private var descriptor: Int32 = -1
     private var acknowledgementEvent: MTLSharedEvent?
+    private var lastDeliveredSequence: UInt32 = 0
 
     private init() {}
 
@@ -95,8 +97,21 @@ final class VRCompositorFrameBridge {
               sequenceAfter == Self.u32(bytes, 192),
               Self.u32(bytes, 0) == 0x4D565246,
               Self.u32(bytes, 4) == 1,
-              Self.u32(bytes, 12) == 1,
-              Self.u32(bytes, 28) == 2,
+              sequenceAfter != lastDeliveredSequence else { return nil }
+
+        lastDeliveredSequence = sequenceAfter
+        let flags = Self.u32(bytes, 12)
+        if flags == 0 {
+            return VRCompositorFrame(
+                sequence: sequenceAfter,
+                isActive: false,
+                displayTime: Int64(bitPattern: Self.u64(bytes, 16)),
+                sharedEventHandle: 0,
+                sharedEventValue: 0,
+                eyes: []
+            )
+        }
+        guard flags == 1, Self.u32(bytes, 28) == 2,
               Self.u64(bytes, 32) != 0 else { return nil }
 
         var eyes: [VRCompositorEyeFrame] = []
@@ -139,6 +154,7 @@ final class VRCompositorFrameBridge {
         guard eyes.allSatisfy({ $0.textureHandle != 0 }) else { return nil }
         return VRCompositorFrame(
             sequence: sequenceAfter,
+            isActive: true,
             displayTime: Int64(bitPattern: Self.u64(bytes, 16)),
             sharedEventHandle: Self.u64(bytes, 32),
             sharedEventValue: Self.u64(bytes, 40),
@@ -147,7 +163,7 @@ final class VRCompositorFrameBridge {
     }
 
     func encodeAcknowledgement(for frame: VRCompositorFrame, on command: MTLCommandBuffer) {
-        guard let acknowledgementEvent else { return }
+        guard frame.isActive, let acknowledgementEvent else { return }
         command.encodeSignalEvent(
             acknowledgementEvent,
             value: UInt64(bitPattern: frame.displayTime)
