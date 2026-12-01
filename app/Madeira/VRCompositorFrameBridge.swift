@@ -31,7 +31,9 @@ final class VRCompositorFrameBridge {
     private let lock = NSLock()
     private var descriptor: Int32 = -1
     private var acknowledgementEvent: MTLSharedEvent?
-    private var lastDeliveredSequence: UInt32 = 0
+    private var lastPresentedSequence: UInt32 = 0
+    private var lastSeenSequence: UInt32 = 0
+    private var inFlightSequence: UInt32 = 0
 
     private init() {}
 
@@ -97,11 +99,12 @@ final class VRCompositorFrameBridge {
               sequenceAfter == Self.u32(bytes, 192),
               Self.u32(bytes, 0) == 0x4D565246,
               Self.u32(bytes, 4) == 1,
-              sequenceAfter != lastDeliveredSequence else { return nil }
-
-        lastDeliveredSequence = sequenceAfter
+              sequenceAfter != lastPresentedSequence,
+              sequenceAfter != lastSeenSequence,
+              inFlightSequence == 0 else { return nil }
         let flags = Self.u32(bytes, 12)
         if flags == 0 {
+            lastSeenSequence = sequenceAfter
             return VRCompositorFrame(
                 sequence: sequenceAfter,
                 isActive: false,
@@ -162,12 +165,36 @@ final class VRCompositorFrameBridge {
         )
     }
 
-    func encodeAcknowledgement(for frame: VRCompositorFrame, on command: MTLCommandBuffer) {
-        guard frame.isActive, let acknowledgementEvent else { return }
-        command.encodeSignalEvent(
-            acknowledgementEvent,
-            value: UInt64(bitPattern: frame.displayTime)
-        )
+    @discardableResult
+    func encodeAcknowledgement(for frame: VRCompositorFrame, on command: MTLCommandBuffer) -> Bool {
+        guard frame.isActive, let acknowledgementEvent else { return false }
+        lock.lock()
+        guard inFlightSequence == 0 else {
+            lock.unlock()
+            return false
+        }
+        inFlightSequence = frame.sequence
+        lock.unlock()
+
+        let acknowledgementValue = UInt64(bitPattern: frame.displayTime)
+        command.encodeSignalEvent(acknowledgementEvent, value: acknowledgementValue)
+        command.addCompletedHandler { [weak self] buffer in
+            self?.completeFrame(
+                sequence: frame.sequence,
+                acknowledged: acknowledgementEvent.signaledValue >= acknowledgementValue
+            )
+        }
+        return true
+    }
+
+    private func completeFrame(sequence: UInt32, acknowledged: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard inFlightSequence == sequence else { return }
+        if acknowledged {
+            lastPresentedSequence = sequence
+        }
+        inFlightSequence = 0
     }
 
     private static func u32(_ bytes: [UInt8], _ offset: Int) -> UInt32 {
