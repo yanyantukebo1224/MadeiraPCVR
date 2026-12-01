@@ -333,6 +333,10 @@ BOOL waitForCompositorAck(uint64_t eventHandle, uint64_t value, uint64_t timeout
         GetProcAddress(module, "madeira_dxmt_wait_for_compositor_ack"));
     return wait ? wait(eventHandle, value, timeoutMs) : FALSE;
 }
+bool compositorAckWaitAvailable() {
+    HMODULE module = dxmtD3D11Module();
+    return module && GetProcAddress(module, "madeira_dxmt_wait_for_compositor_ack") != nullptr;
+}
 
 bool writeCompositorFrame(const MadeiraCompositorFrame &source, uint64_t *publishedSequence = nullptr) {
     char path[1024]{};
@@ -1141,7 +1145,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(
         uintptr_t sharedEventHandle = 0;
         uint64_t sharedEventValue = 0;
         if (!nativeSharedEventInfo(state->d3d11Device, &sharedEventHandle, &sharedEventValue) ||
-            sharedEventHandle == 0 || compositorAckEventHandle() == 0)
+            sharedEventHandle == 0 || sharedEventValue == 0 ||
+            compositorAckEventHandle() == 0 || !compositorAckWaitAvailable())
             return XR_ERROR_RUNTIME_FAILURE;
         frame.sharedEventHandle = static_cast<uint64_t>(sharedEventHandle);
         frame.sharedEventValue = sharedEventValue;
