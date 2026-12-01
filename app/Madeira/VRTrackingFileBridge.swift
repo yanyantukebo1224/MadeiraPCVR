@@ -15,7 +15,7 @@ final class VRTrackingFileBridge {
     private init() {}
 
     /// Must be called before a Wine game process is launched so the guest inherits
-    /// MADEIRA_VR_TRACKING_FILE. Wine's Z: drive maps the iOS filesystem root.
+    /// MADEIRA_VR_TRACKING_FILE. Wine's V: drive is scoped to the bridge directory.
     @discardableResult
     func prepare() -> Bool {
         lock.lock()
