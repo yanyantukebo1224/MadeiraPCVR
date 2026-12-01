@@ -138,7 +138,7 @@ for token in ("var onReady: (() -> Void)?", "onReady?()", "interactiveDismissDis
               ".disabled(running)", "latestProbeLogLine()", "madeira-openxr-probe.log"):
     assert token in vr_screen, f"VR compositor screen lifecycle missing {token}"
 for token in ("launchOpenXRProbe()", "VRTestScreen(onReady:", "MadeiraOpenXRProbe.exe",
-              "openXRProbePending = true", "keep the compositor screen open"):
+              "openXRProbePending = true", "Opening the native compositor before launching the local OpenXR probe."):
     assert token in content_view, f"OpenXR probe launch flow missing {token}"
 assert "apply --check" in patch_apply
 assert "build/dxmt-patches/apply.sh" in windows_build
