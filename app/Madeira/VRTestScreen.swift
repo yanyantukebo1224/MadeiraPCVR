@@ -11,7 +11,7 @@ private struct VRStereoSurface: UIViewRepresentable {
     func updateUIView(_ uiView: VRDiagnosticMetalView, context: Context) {}
 
     static func dismantleUIView(_ uiView: VRDiagnosticMetalView, coordinator: ()) {
-        uiView.stop()
+        uiView.stopDisplay()
     }
 }
 
@@ -43,6 +43,14 @@ struct VRTestScreen: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
                     .background(.ultraThinMaterial, in: Capsule())
+
+                    Button("追跡停止") {
+                        VRRuntimeSession.shared.stop()
+                    }
+                    .font(.system(size: 15, weight: .semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(.ultraThinMaterial, in: Capsule())
                 }
 
                 Spacer()
@@ -56,7 +64,7 @@ struct VRTestScreen: View {
                                 .font(.system(size: 10, design: .monospaced))
                                 .lineLimit(2)
                         } else {
-                            Text("左右眼 Metal 診断表示 / OpenXRゲーム描画とは別系統")
+                            Text("左右眼 Metal 診断表示 / 閉じても追跡は継続")
                                 .font(.system(size: 10, design: .monospaced))
                         }
                     }
