@@ -10,6 +10,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <d3d11.h>
+#include <dxgi1_2.h>
 #include <openxr/openxr_platform.h>
 #endif
 
@@ -424,9 +425,10 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetSystemProperties(
     std::strncpy(properties->systemName, "Madeira iPhone VR", XR_MAX_SYSTEM_NAME_SIZE - 1);
     properties->systemName[XR_MAX_SYSTEM_NAME_SIZE - 1] = '\0';
 #if defined(_WIN32)
-    properties->graphicsProperties.maxSwapchainImageWidth = 4096;
-    properties->graphicsProperties.maxSwapchainImageHeight = 4096;
-    properties->graphicsProperties.maxLayerCount = 16;
+    const bool d3d11Available = instanceState(instance)->d3d11Enabled;
+    properties->graphicsProperties.maxSwapchainImageWidth = d3d11Available ? 4096 : 0;
+    properties->graphicsProperties.maxSwapchainImageHeight = d3d11Available ? 4096 : 0;
+    properties->graphicsProperties.maxLayerCount = d3d11Available ? 16 : 0;
 #else
     properties->graphicsProperties.maxSwapchainImageWidth = 0;
     properties->graphicsProperties.maxSwapchainImageHeight = 0;
@@ -498,6 +500,38 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateEnvironmentBlendModes(
     modes[0] = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
     return XR_SUCCESS;
 }
+
+#if defined(_WIN32)
+XRAPI_ATTR XrResult XRAPI_CALL xrGetD3D11GraphicsRequirementsKHR(
+    XrInstance instance, XrSystemId systemId,
+    XrGraphicsRequirementsD3D11KHR *requirements
+) {
+    if (!instance || systemId != kSystemId || !requirements ||
+        requirements->type != XR_TYPE_GRAPHICS_REQUIREMENTS_D3D11_KHR)
+        return XR_ERROR_VALIDATION_FAILURE;
+    if (!instanceState(instance)->d3d11Enabled) return XR_ERROR_FUNCTION_UNSUPPORTED;
+
+    IDXGIFactory1 *factory = nullptr;
+    HRESULT hr = CreateDXGIFactory1(__uuidof(IDXGIFactory1),
+                                    reinterpret_cast<void **>(&factory));
+    if (FAILED(hr) || !factory) return XR_ERROR_INITIALIZATION_FAILED;
+    IDXGIAdapter1 *adapter = nullptr;
+    hr = factory->EnumAdapters1(0, &adapter);
+    factory->Release();
+    if (FAILED(hr) || !adapter) return XR_ERROR_GRAPHICS_DEVICE_INVALID;
+    DXGI_ADAPTER_DESC1 desc{};
+    hr = adapter->GetDesc1(&desc);
+    adapter->Release();
+    if (FAILED(hr)) return XR_ERROR_GRAPHICS_DEVICE_INVALID;
+    requirements->adapterLuid = desc.AdapterLuid;
+    requirements->minFeatureLevel = D3D_FEATURE_LEVEL_11_0;
+    return XR_SUCCESS;
+}
+#else
+XRAPI_ATTR XrResult XRAPI_CALL xrGetD3D11GraphicsRequirementsKHR(
+    XrInstance, XrSystemId, XrGraphicsRequirementsD3D11KHR *
+) { return XR_ERROR_FUNCTION_UNSUPPORTED; }
+#endif
 
 XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
     XrInstance instance,
@@ -1393,6 +1427,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetInstanceProcAddr(
     MADEIRA_XR_PROC(xrEnumerateViewConfigurationViews)
     MADEIRA_XR_PROC(xrEnumerateEnvironmentBlendModes)
     MADEIRA_XR_PROC(xrCreateSession)
+    MADEIRA_XR_PROC(xrGetD3D11GraphicsRequirementsKHR)
     MADEIRA_XR_PROC(xrEnumerateSwapchainFormats)
     MADEIRA_XR_PROC(xrCreateSwapchain)
     MADEIRA_XR_PROC(xrDestroySwapchain)
