@@ -3,6 +3,8 @@ import SwiftUI
 
 @main
 struct MadeiraApp: App {
+    @State private var showVRTest = false
+
     init() {
         // Opt-in iPhone pointer experiments (PhonePointer.m): before any scene exists.
         madeira_phone_pointer_setup()
@@ -46,8 +48,15 @@ struct MadeiraApp: App {
                 // else a shared game setup (a .madeirasetup file or madeira://setup?d=..., GameSetupShare.swift),
                 // else madeira://play?exe=... (Home Screen shortcuts, SavesAndShortcuts.swift).
                 .onOpenURL { url in
+                    if url.host == "vr-test" || url.path == "/vr-test" {
+                        showVRTest = true
+                        return
+                    }
                     if JITNetworkShortcut.shared.handle(url) || GameSetupInbox.shared.handle(url) { return }
                     ShortcutRouter.shared.handle(url)
+                }
+                .sheet(isPresented: $showVRTest) {
+                    VRTestScreen()
                 }
         }
     }
