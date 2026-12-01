@@ -414,6 +414,17 @@ jobs:
           overwrite: true
           compression-level: 0
 
+  openxr-d3d11-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure OpenXR D3D11 runtime
+        run: cmake -S openxr-runtime -B build/openxr-d3d11 -DBUILD_TESTING=ON
+      - name: Build OpenXR D3D11 runtime and WARP smoke test
+        run: cmake --build build/openxr-d3d11 --config Release --parallel 2
+      - name: Run OpenXR D3D11 swapchain smoke test
+        run: ctest --test-dir build/openxr-d3d11 -C Release --output-on-failure
+
   openxr-runtime-smoke:
     runs-on: ubuntu-latest
     steps:
