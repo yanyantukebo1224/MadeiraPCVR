@@ -20,6 +20,7 @@ private struct VRStereoSurface: UIViewRepresentable {
 struct VRTestScreen: View {
     var onReady: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
+    @State private var wineSessionActive = false
 
     var body: some View {
         ZStack {
@@ -28,14 +29,17 @@ struct VRTestScreen: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 12) {
-                HStack {
-                    Button("閉じる") { dismiss() }
-                        .font(.system(size: 15, weight: .semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(.ultraThinMaterial, in: Capsule())
+                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                    let running = wine_process_is_running() != 0
+                    HStack {
+                        Button("閉じる") { dismiss() }
+                            .font(.system(size: 15, weight: .semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .disabled(running)
 
-                    Spacer()
+                        Spacer()
 
                     Button("正面を再設定") {
                         VRRuntimeSession.shared.recenter()
@@ -45,13 +49,17 @@ struct VRTestScreen: View {
                     .padding(.vertical, 9)
                     .background(.ultraThinMaterial, in: Capsule())
 
-                    Button("追跡停止") {
-                        VRRuntimeSession.shared.stop()
+                        Button("追跡停止") {
+                            VRRuntimeSession.shared.stop()
+                        }
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(.ultraThinMaterial, in: Capsule())
                     }
-                    .font(.system(size: 15, weight: .semibold))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .onChange(of: running) { _, value in
+                        wineSessionActive = value
+                    }
                 }
 
                 Spacer()
@@ -78,6 +86,7 @@ struct VRTestScreen: View {
         }
         .preferredColorScheme(.dark)
         .statusBarHidden()
+        .interactiveDismissDisabled(wineSessionActive)
         .onAppear {
             // VRStereoSurface.makeUIView starts ARKit and the 16 ms tracking
             // publisher. Defer the optional launch callback one run-loop turn
