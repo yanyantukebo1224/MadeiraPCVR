@@ -340,6 +340,8 @@ bool compositorAckWaitAvailable() {
 }
 
 bool writeCompositorFrame(const MadeiraCompositorFrame &source) {
+    static std::mutex compositorWriteMutex;
+    std::lock_guard<std::mutex> writeLock(compositorWriteMutex);
     char path[1024]{};
     const DWORD length = GetEnvironmentVariableA("MADEIRA_VR_COMPOSITOR_FILE",
                                                    path, sizeof(path));
