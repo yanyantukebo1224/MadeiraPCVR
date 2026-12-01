@@ -25,12 +25,18 @@ for token in (
     "xrCreateReferenceSpace",
     "xrLocateSpace",
     "xrPollEvent",
+    "xrGetActionStateBoolean",
+    "xrGetActionStateFloat",
+    "xrGetActionStateVector2f",
+    "xrStringToPath",
+    "readTrackingFrame",
 ):
     assert token in runtime, f"OpenXR runtime missing {token}"
 
 assert "XR_MND_headless_EXTENSION_NAME" in runtime
 assert "XR_FALSE" in runtime and "trackingProperties.orientationTracking" in runtime
 assert "XR_ERROR_GRAPHICS_DEVICE_INVALID" in runtime
+assert "leftButtons" in runtime and "rightThumbY" in runtime
 assert "release-1.1.65" in cmake
 assert "MadeiraOpenXRRuntime.dll" in manifest
 assert "xrNegotiateLoaderRuntimeInterface" in manifest
