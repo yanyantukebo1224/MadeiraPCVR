@@ -50,7 +50,11 @@ for index, line in enumerate(patch_lines):
     )
 
 for token in (
+    "sizeof(MadeiraEyeLayer) == 72",
     "sizeof(MadeiraCompositorFrame) == 204",
+    "offsetof(MadeiraCompositorFrame, sequence) == 8",
+    "offsetof(MadeiraCompositorFrame, sharedEventHandle) == 36",
+    "offsetof(MadeiraCompositorFrame, eyes) == 52",
     "offsetof(MadeiraCompositorFrame, sequenceEnd) == 196",
     "nativeMetalTextureHandle",
     "nativeSharedEventInfo",
@@ -62,6 +66,9 @@ for token in (
     "compositorWriteMutex",
     "lastCompositorAckTime",
     "XR_ERROR_TIME_INVALID",
+    "std::isfinite(fov.angleLeft)",
+    "view.next != nullptr",
+    "projection->layerFlags != 0",
 ):
     assert token in runtime, f"OpenXR compositor runtime missing {token}"
 
