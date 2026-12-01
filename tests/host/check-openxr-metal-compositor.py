@@ -139,5 +139,9 @@ assert "OpenXR D3D11 stereo probe" in content_view
 assert "openXRProbePending" in content_view
 assert "VRTestScreen(onReady:" in content_view
 assert "DispatchQueue.main.async { onReady?() }" in vr_screen
-assert "add_subdirectory" in (ROOT / "openxr-runtime/CMakeLists.txt").read_text()
+runtime_cmake = (ROOT / "openxr-runtime/CMakeLists.txt").read_text()
+assert "add_subdirectory" in runtime_cmake
+assert "XRAPI_DLL_EXPORT" in runtime_cmake
+assert "BUILD_WITH_SYSTEM_JSONCPP OFF" in runtime_cmake
+assert "tests/openxr-smoke-game/**" in (ROOT / "tools/build/runtime-components.json").read_text()
 print("Native OpenXR Metal compositor bridge checks passed.")
