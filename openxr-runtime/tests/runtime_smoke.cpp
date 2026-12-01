@@ -45,6 +45,32 @@ struct TestTrackingFrame {
 };
 #pragma pack(pop)
 
+#pragma pack(push, 1)
+struct TestCompositorEye {
+    uint64_t textureHandle;
+    uint32_t arrayIndex;
+    int32_t rectX, rectY, rectWidth, rectHeight;
+    float orientation[4];
+    float position[3];
+    float fov[4];
+};
+struct TestCompositorFrame {
+    uint32_t magic;
+    uint32_t version;
+    uint64_t sequence;
+    uint32_t flags;
+    int64_t displayTime;
+    uint32_t blendMode;
+    uint32_t viewCount;
+    uint64_t sharedEventHandle;
+    uint64_t sharedEventValue;
+    TestCompositorEye eyes[2];
+    uint64_t sequenceEnd;
+};
+#pragma pack(pop)
+static_assert(sizeof(TestCompositorEye) == 72, "test eye packet ABI mismatch");
+static_assert(sizeof(TestCompositorFrame) == 204, "test compositor packet ABI mismatch");
+
 template <typename T>
 T load(PFN_xrGetInstanceProcAddr gipa, XrInstance instance, const char *name) {
     PFN_xrVoidFunction function = nullptr;
@@ -56,6 +82,12 @@ T load(PFN_xrGetInstanceProcAddr gipa, XrInstance instance, const char *name) {
 #if defined(_WIN32)
 static int runD3D11SwapchainSmoke() {
     _putenv_s("MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW", "1");
+    _putenv_s("MADEIRA_OPENXR_TEST_COMPOSITOR", "1");
+    const auto compositorPath = std::filesystem::temp_directory_path() /
+        "madeira-openxr-compositor-smoke.bin";
+    std::error_code compositorError;
+    std::filesystem::remove(compositorPath, compositorError);
+    _putenv_s("MADEIRA_VR_COMPOSITOR_FILE", compositorPath.string().c_str());
     IDXGIFactory1 *factory = nullptr;
     IDXGIAdapter1 *adapter = nullptr;
     if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1),
@@ -116,6 +148,8 @@ static int runD3D11SwapchainSmoke() {
     auto getGraphicsRequirements = load<PFN_xrGetD3D11GraphicsRequirementsKHR>(
         gipa, instance, "xrGetD3D11GraphicsRequirementsKHR");
     auto createSession = load<PFN_xrCreateSession>(gipa, instance, "xrCreateSession");
+    auto createReferenceSpace = load<PFN_xrCreateReferenceSpace>(gipa, instance, "xrCreateReferenceSpace");
+    auto destroySpace = load<PFN_xrDestroySpace>(gipa, instance, "xrDestroySpace");
     auto beginSession = load<PFN_xrBeginSession>(gipa, instance, "xrBeginSession");
     auto waitFrame = load<PFN_xrWaitFrame>(gipa, instance, "xrWaitFrame");
     auto beginFrame = load<PFN_xrBeginFrame>(gipa, instance, "xrBeginFrame");
@@ -130,8 +164,9 @@ static int runD3D11SwapchainSmoke() {
     auto acquireImage = load<PFN_xrAcquireSwapchainImage>(gipa, instance, "xrAcquireSwapchainImage");
     auto waitImage = load<PFN_xrWaitSwapchainImage>(gipa, instance, "xrWaitSwapchainImage");
     auto releaseImage = load<PFN_xrReleaseSwapchainImage>(gipa, instance, "xrReleaseSwapchainImage");
-    if (!getSystem || !createSession || !beginSession || !waitFrame || !beginFrame || !endFrame ||
-        !endSession || !destroySession || !destroyInstance || !getGraphicsRequirements ||
+    if (!getSystem || !createSession || !createReferenceSpace || !destroySpace ||
+        !beginSession || !waitFrame || !beginFrame || !endFrame || !endSession ||
+        !destroySession || !destroyInstance || !getGraphicsRequirements ||
         !enumerateFormats || !createSwapchain || !destroySwapchain ||
         !enumerateImages || !acquireImage || !waitImage || !releaseImage) return 45;
 
@@ -228,6 +263,70 @@ static int runD3D11SwapchainSmoke() {
         if (XR_FAILED(releaseImage(swapchain, &releaseInfo))) return 56;
     }
 
+    // Submit a real two-view OpenXR projection layer. The test-only runtime
+    // hooks replace only Metal object/event handles; packet publication,
+    // validation, D3D11 image selection and the ACK wait are production code.
+    XrReferenceSpaceCreateInfo spaceInfo{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
+    spaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
+    spaceInfo.poseInReferenceSpace.orientation.w = 1.0f;
+    XrSpace localSpace = XR_NULL_HANDLE;
+    if (XR_FAILED(createReferenceSpace(session, &spaceInfo, &localSpace))) return 68;
+
+    XrFrameWaitInfo projectionWait{XR_TYPE_FRAME_WAIT_INFO};
+    XrFrameState projectionState{XR_TYPE_FRAME_STATE};
+    XrFrameBeginInfo projectionBegin{XR_TYPE_FRAME_BEGIN_INFO};
+    if (XR_FAILED(waitFrame(session, &projectionWait, &projectionState)) ||
+        XR_FAILED(beginFrame(session, &projectionBegin))) return 69;
+
+    std::array<XrCompositionLayerProjectionView, 2> projectionViews{{
+        {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW},
+        {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}}};
+    for (uint32_t eye = 0; eye < 2; ++eye) {
+        projectionViews[eye].pose.orientation.w = 1.0f;
+        projectionViews[eye].fov = {-0.7f, 0.7f, 0.7f, -0.7f};
+        projectionViews[eye].subImage.swapchain = swapchain;
+        projectionViews[eye].subImage.imageRect.offset = {0, 0};
+        projectionViews[eye].subImage.imageRect.extent = {256, 256};
+        projectionViews[eye].subImage.imageArrayIndex = eye;
+    }
+    XrCompositionLayerProjection projection{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
+    projection.space = localSpace;
+    projection.viewCount = 2;
+    projection.views = projectionViews.data();
+    const XrCompositionLayerBaseHeader *layers[] = {
+        reinterpret_cast<const XrCompositionLayerBaseHeader *>(&projection)};
+    XrFrameEndInfo projectionEnd{XR_TYPE_FRAME_END_INFO};
+    projectionEnd.displayTime = projectionState.predictedDisplayTime;
+    projectionEnd.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
+    projectionEnd.layerCount = 1;
+    projectionEnd.layers = layers;
+    if (XR_FAILED(endFrame(session, &projectionEnd))) return 70;
+
+    TestCompositorFrame packet{};
+    {
+        std::ifstream input(compositorPath, std::ios::binary);
+        input.read(reinterpret_cast<char *>(&packet), sizeof(packet));
+        if (!input || sizeof(packet) != 204) return 71;
+    }
+    if (packet.magic != 0x4D565246 || packet.version != 1 ||
+        packet.sequence == 0 || (packet.sequence & 1u) != 0 ||
+        packet.sequence != packet.sequenceEnd || packet.flags != 1 ||
+        packet.displayTime != projectionState.predictedDisplayTime ||
+        packet.blendMode != XR_ENVIRONMENT_BLEND_MODE_OPAQUE ||
+        packet.viewCount != 2 || packet.sharedEventHandle != 1 ||
+        packet.sharedEventValue != 1 ||
+        packet.eyes[0].textureHandle == 0 || packet.eyes[1].textureHandle == 0 ||
+        packet.eyes[0].arrayIndex != 0 || packet.eyes[1].arrayIndex != 1 ||
+        packet.eyes[0].rectWidth != 256 || packet.eyes[1].rectHeight != 256)
+        return 72;
+
+    using AckWaitCountFn = uint32_t (*)();
+    HMODULE runtimeModule = GetModuleHandleA("MadeiraOpenXRRuntime.dll");
+    auto getAckWaitCount = runtimeModule ? reinterpret_cast<AckWaitCountFn>(
+        GetProcAddress(runtimeModule, "MadeiraOpenXRTestGetAckWaitCount")) : nullptr;
+    if (!getAckWaitCount || getAckWaitCount() == 0) return 73;
+
+    if (XR_FAILED(destroySpace(localSpace))) return 74;
     if (XR_FAILED(endSession(session))) return 57;
     if (XR_FAILED(destroySwapchain(swapchain))) return 58;
     if (XR_FAILED(destroySession(session))) return 59;
