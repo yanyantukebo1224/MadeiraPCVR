@@ -303,6 +303,7 @@ bool d3d11SwapchainPreviewEnabled() {
 using MadeiraGetNativeMetalTextureHandle = uintptr_t (WINAPI *)(ID3D11Resource *);
 using MadeiraGetSharedEventInfo = BOOL (WINAPI *)(ID3D11Device *, uintptr_t *, uint64_t *);
 using MadeiraWaitForCompositorAck = BOOL (WINAPI *)(uint64_t, uint64_t, uint64_t);
+using MadeiraGetSharedEventValue = BOOL (WINAPI *)(uint64_t, uint64_t *);
 
 #if defined(MADEIRA_OPENXR_TESTING)
 std::atomic<uint32_t> gTestCompositorAckWaitCount{0};
@@ -362,6 +363,21 @@ uint64_t compositorAckEventHandle() {
     return static_cast<uint64_t>(std::strtoull(value, nullptr, 10));
 }
 
+BOOL compositorAckSignaledValue(uint64_t eventHandle, uint64_t *value) {
+    if (!eventHandle || !value) return FALSE;
+#if defined(MADEIRA_OPENXR_TESTING)
+    if (testCompositorEnabled()) {
+        *value = 0;
+        return TRUE;
+    }
+#endif
+    HMODULE module = dxmtD3D11Module();
+    if (!module) return FALSE;
+    auto getValue = reinterpret_cast<MadeiraGetSharedEventValue>(
+        GetProcAddress(module, "madeira_dxmt_get_shared_event_value"));
+    return getValue ? getValue(eventHandle, value) : FALSE;
+}
+
 BOOL waitForCompositorAck(uint64_t eventHandle, uint64_t value, uint64_t timeoutMs) {
 #if defined(MADEIRA_OPENXR_TESTING)
     if (testCompositorEnabled()) {
@@ -406,11 +422,20 @@ bool writeCompositorFrame(const MadeiraCompositorFrame &source, uint64_t *publis
 
     static std::atomic<uint64_t> commitSequence{0};
     MadeiraCompositorFrame frame = source;
-    uint64_t committed = commitSequence.fetch_add(2, std::memory_order_relaxed) + 2u;
-    if (committed == 0) {
-        commitSequence.store(2, std::memory_order_relaxed);
-        committed = 2;
+    const uint64_t ackHandle = compositorAckEventHandle();
+    uint64_t ackWatermark = 0;
+    if (ackHandle != 0 && !compositorAckSignaledValue(ackHandle, &ackWatermark)) {
+        CloseHandle(file);
+        return false;
     }
+    const uint64_t previous = commitSequence.load(std::memory_order_relaxed);
+    if (ackWatermark > UINT64_MAX - 2u || previous > UINT64_MAX - 2u) {
+        CloseHandle(file);
+        return false;
+    }
+    uint64_t committed = std::max(previous + 2u, (ackWatermark + 2u) & ~uint64_t{1});
+    if (committed == 0) committed = 2;
+    commitSequence.store(committed, std::memory_order_relaxed);
     const uint64_t writing = committed - 1u;
     frame.sequence = writing;
     frame.sequenceEnd = writing;
