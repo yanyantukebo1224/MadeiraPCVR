@@ -120,15 +120,17 @@ final class VRRuntimeSession {
         let rightConnected = right.flatMap { assigned in connected.first(where: { $0 === assigned }) }
 
         if leftConnected == nil {
+            let rightIdentifier = rightConnected.map(ObjectIdentifier.init)
             let candidate = connected.first(where: { candidate in
-                candidate !== rightConnected
+                rightIdentifier != ObjectIdentifier(candidate)
             })
             controllerProvider.assign(candidate, to: .left)
         }
         if rightConnected == nil {
             let currentLeft = controllerProvider.assignedController(for: .left)
+            let leftIdentifier = currentLeft.map(ObjectIdentifier.init)
             let candidate = connected.first(where: { candidate in
-                candidate !== currentLeft
+                leftIdentifier != ObjectIdentifier(candidate)
             })
             controllerProvider.assign(candidate, to: .right)
         }
