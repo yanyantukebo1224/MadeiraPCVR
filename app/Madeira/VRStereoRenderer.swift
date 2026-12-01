@@ -190,10 +190,10 @@ final class VRStereoRenderer {
             destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0)
         )
         blit.endEncoding()
-        command.present(drawable)
         guard VRCompositorFrameBridge.shared.encodeAcknowledgement(for: frame, on: command) else {
             return
         }
+        command.present(drawable)
         command.commit()
     }
 
