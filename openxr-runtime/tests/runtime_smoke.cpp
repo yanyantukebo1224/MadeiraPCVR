@@ -4,8 +4,12 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifndef XR_USE_PLATFORM_WIN32
 #define XR_USE_PLATFORM_WIN32
+#endif
+#ifndef XR_USE_GRAPHICS_API_D3D11
 #define XR_USE_GRAPHICS_API_D3D11
+#endif
 #include <windows.h>
 #include <d3d11.h>
 #include <openxr/openxr_platform.h>
@@ -72,6 +76,9 @@ struct TestCompositorFrame {
 static_assert(sizeof(TestCompositorEye) == 72, "test eye packet ABI mismatch");
 static_assert(sizeof(TestCompositorFrame) == 204, "test compositor packet ABI mismatch");
 
+// Keep this local alias for SDK builds that omit the generated PFN typedef.
+using PFN_MadeiraEnumerateInstanceVersion = XrResult (XRAPI_PTR *)(uint32_t *);
+
 template <typename T>
 T load(PFN_xrGetInstanceProcAddr gipa, XrInstance instance, const char *name) {
     PFN_xrVoidFunction function = nullptr;
@@ -119,7 +126,7 @@ static int runD3D11SwapchainSmoke() {
     if (XR_FAILED(xrNegotiateLoaderRuntimeInterface(&loader, &runtime))) return 41;
     auto gipa = runtime.getInstanceProcAddr;
 
-    auto enumerateVersion = load<PFN_xrEnumerateInstanceVersion>(
+    auto enumerateVersion = load<PFN_MadeiraEnumerateInstanceVersion>(
         gipa, XR_NULL_HANDLE, "xrEnumerateInstanceVersion");
     uint32_t runtimeApiVersion = 0;
     if (!enumerateVersion || XR_FAILED(enumerateVersion(&runtimeApiVersion)) ||
