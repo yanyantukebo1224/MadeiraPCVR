@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Structural checks for the native DXMT-to-Metal OpenXR compositor bridge."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+runtime = (ROOT / "openxr-runtime/src/runtime.cpp").read_text()
+patch = (ROOT / "build/dxmt-patches/0002-openxr-metal-texture-export.patch").read_text()
+bridge = (ROOT / "app/Madeira/VRCompositorFrameBridge.swift").read_text()
+renderer = (ROOT / "app/Madeira/VRStereoRenderer.swift").read_text()
+shim_h = (ROOT / "app/Madeira/IOSDisplayShim.h").read_text()
+shim_m = (ROOT / "app/Madeira/IOSDisplayShim.m").read_text()
+tracking = (ROOT / "app/Madeira/VRTrackingFileBridge.swift").read_text()
+project = (ROOT / "app/Madeira.xcodeproj/project.pbxproj").read_text()
+workflow = (ROOT / ".github/workflows/build.yml").read_text()
+patch_apply = (ROOT / "build/dxmt-patches/apply.sh").read_text()
+windows_build = (ROOT / "build/windows-runtime/build.sh").read_text()
+
+for token in (
+    "madeira_dxmt_get_metal_texture_handle",
+    "madeira_dxmt_get_shared_event_info",
+    "madeira_dxmt_wait_for_compositor_ack",
+    "WMT::SharedEvent",
+    "dxmt::MTLD3D11Device",
+):
+    assert token in patch, f"DXMT patch missing {token}"
+
+for token in (
+    "sizeof(MadeiraCompositorFrame) == 196",
+    "offsetof(MadeiraCompositorFrame, sequenceEnd) == 192",
+    "nativeMetalTextureHandle",
+    "nativeSharedEventInfo",
+    "waitForCompositorAck",
+    "XR_TYPE_COMPOSITION_LAYER_PROJECTION",
+    "XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW",
+    "writeCompositorFrame",
+    "compositorAckValues",
+):
+    assert token in runtime, f"OpenXR compositor runtime missing {token}"
+
+for token in (
+    "byteCount = 196",
+    "Self.u32(bytes, 192)",
+    "let base = 48 + index * 72",
+    "sharedEventHandle: Self.u64(bytes, 32)",
+    "sharedEventValue: Self.u64(bytes, 40)",
+    "MADEIRA_VR_COMPOSITOR_ACK_EVENT",
+    "encodeAcknowledgement",
+    "command.encodeSignalEvent",
+):
+    assert token in bridge, f"iOS compositor frame bridge missing {token}"
+
+for token in (
+    "encodeWaitForEvent",
+    "madeira_vr_copy_metal_shared_event",
+    "madeira_vr_copy_metal_texture",
+    "makeTextureView",
+    "drawGameFrame",
+):
+    assert token in renderer, f"Metal compositor renderer missing {token}"
+
+assert "madeira_vr_copy_metal_texture" in shim_h
+assert "madeira_vr_copy_metal_shared_event" in shim_h
+assert "madeira_vr_copy_metal_texture" in shim_m
+assert "madeira_vr_copy_metal_shared_event" in shim_m
+assert "VRCompositorFrameBridge.shared.prepare()" in tracking
+assert "VRCompositorFrameBridge.swift in Sources" in project
+assert "apply --check" in patch_apply
+assert "build/dxmt-patches/apply.sh" in windows_build
+assert "Check native OpenXR Metal compositor bridge" in workflow
+print("Native OpenXR Metal compositor bridge checks passed.")
