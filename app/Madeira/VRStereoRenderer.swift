@@ -253,6 +253,11 @@ final class VRStereoRenderer {
         if handle == gameSharedEventHandle, let gameSharedEvent {
             return gameSharedEvent
         }
+        if gameSharedEventHandle != 0 {
+            gameTextureCache.removeAll()
+            gameTextureViewCache.removeAll()
+            cachedGameOutput = nil
+        }
         guard let imported = madeira_vr_copy_metal_shared_event(handle) else { return nil }
         gameSharedEventHandle = handle
         gameSharedEvent = imported
