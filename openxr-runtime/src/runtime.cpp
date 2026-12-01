@@ -1,9 +1,6 @@
 // Copyright (c) 2026 MadeiraPCVR contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <openxr/openxr.h>
-#include <openxr/openxr_loader_negotiation.h>
-
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -14,6 +11,11 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi1_2.h>
+#endif
+
+#include <openxr/openxr.h>
+#include <openxr/openxr_loader_negotiation.h>
+#if defined(_WIN32)
 #include <openxr/openxr_platform.h>
 #endif
 
@@ -165,20 +167,6 @@ XrPosef headPoseFromFrame(const MadeiraTrackingFrame &frame) {
     return pose;
 }
 
-std::string actionBindingString(InstanceState *instance, XrAction action, XrPath subactionPath) {
-    const auto found = instance->actionBindings.find(action);
-    if (found == instance->actionBindings.end()) return {};
-    for (XrPath path : found->second) {
-        const auto text = instance->pathToString.find(path);
-        if (text == instance->pathToString.end()) continue;
-        if (subactionPath == XR_NULL_PATH) return text->second;
-        const auto subaction = instance->pathToString.find(subactionPath);
-        if (subaction != instance->pathToString.end() &&
-            text->second.find(subaction->second) == 0) return text->second;
-    }
-    return {};
-}
-
 bool readControllerForPath(const MadeiraTrackingFrame &frame, const std::string &path,
                            uint32_t *buttons, float *trigger, float *squeeze,
                            XrVector2f *stick) {
@@ -197,10 +185,6 @@ bool readControllerForPath(const MadeiraTrackingFrame &frame, const std::string 
         if (stick) *stick = {frame.rightThumbX, frame.rightThumbY};
     }
     return true;
-}
-
-bool actionSetAttached(const SessionState *session, const ActionSetState *set) {
-    return std::find(session->actionSets.begin(), session->actionSets.end(), set) != session->actionSets.end();
 }
 
 bool buttonForPath(const MadeiraTrackingFrame &frame, const std::string &path, bool *pressed) {
@@ -275,6 +259,25 @@ struct SessionState {
     XrTime lastCompositorAckTime = 0;
     std::vector<ActionSetState *> actionSets;
 };
+
+std::string actionBindingString(InstanceState *instance, XrAction action, XrPath subactionPath) {
+    const auto found = instance->actionBindings.find(action);
+    if (found == instance->actionBindings.end()) return {};
+    for (XrPath path : found->second) {
+        const auto text = instance->pathToString.find(path);
+        if (text == instance->pathToString.end()) continue;
+        if (subactionPath == XR_NULL_PATH) return text->second;
+        const auto subaction = instance->pathToString.find(subactionPath);
+        if (subaction != instance->pathToString.end() &&
+            text->second.find(subaction->second) == 0) return text->second;
+    }
+    return {};
+}
+
+bool actionSetAttached(const SessionState *session, const ActionSetState *set) {
+    return std::find(session->actionSets.begin(), session->actionSets.end(), set) != session->actionSets.end();
+}
+
 
 #if defined(_WIN32)
 struct SwapchainState {
@@ -507,13 +510,13 @@ XrResult enumerateInstanceExtensions(
     std::strncpy(properties[0].extensionName, XR_MND_HEADLESS_EXTENSION_NAME,
                  XR_MAX_EXTENSION_NAME_SIZE - 1);
     properties[0].extensionName[XR_MAX_EXTENSION_NAME_SIZE - 1] = '\0';
-    properties[0].specVersion = XR_MND_headless_SPEC_VERSION;
+    properties[0].extensionVersion = XR_MND_headless_SPEC_VERSION;
 #if defined(_WIN32)
     if (total > 1) {
         std::strncpy(properties[1].extensionName, XR_KHR_D3D11_ENABLE_EXTENSION_NAME,
                      XR_MAX_EXTENSION_NAME_SIZE - 1);
         properties[1].extensionName[XR_MAX_EXTENSION_NAME_SIZE - 1] = '\0';
-        properties[1].specVersion = XR_KHR_D3D11_enable_SPEC_VERSION;
+        properties[1].extensionVersion = XR_KHR_D3D11_enable_SPEC_VERSION;
     }
 #endif
     return XR_SUCCESS;
@@ -1357,7 +1360,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetReferenceSpaceBoundsRect(
         return XR_ERROR_REFERENCE_SPACE_UNSUPPORTED;
     bounds->width = 0;
     bounds->height = 0;
-    return XR_ERROR_SPACE_BOUNDS_UNAVAILABLE;
+    return XR_SPACE_BOUNDS_UNAVAILABLE;
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrCreateReferenceSpace(
