@@ -74,7 +74,7 @@ for token in (
     "lastCompositorAckTime",
     "XR_ERROR_TIME_INVALID",
     "kFramePeriod = 16'666'667",
-    "single-slot mailbox",
+    "Single-slot mailbox",
     "using MadeiraGetSharedEventValue = BOOL (WINAPI *)(uint64_t, uint64_t *)",
     "compositorAckSignaledValue(ackHandle, &ackWatermark)",
     "std::max(previous + 2u, (ackWatermark + 2u) & ~uint64_t{1})",
