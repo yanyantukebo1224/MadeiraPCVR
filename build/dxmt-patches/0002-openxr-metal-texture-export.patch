@@ -1,7 +1,7 @@
 diff --git a/src/d3d11/d3d11_texture_device.cpp b/src/d3d11/d3d11_texture_device.cpp
 --- a/src/d3d11/d3d11_texture_device.cpp
 +++ b/src/d3d11/d3d11_texture_device.cpp
-@@ -983,3 +983,48 @@
+@@ -983,3 +983,57 @@
  #pragma endregion
  
  } // namespace dxmt
