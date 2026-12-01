@@ -627,6 +627,338 @@ XRAPI_ATTR XrResult XRAPI_CALL xrDestroySpace(XrSpace space) {
     return XR_SUCCESS;
 }
 
+XRAPI_ATTR XrResult XRAPI_CALL xrStringToPath(
+    XrInstance instance,
+    const char *pathString,
+    XrPath *path
+) {
+    if (!instance || !pathString || !path || pathString[0] != '/') return XR_ERROR_PATH_FORMAT_INVALID;
+    auto *owner = instanceState(instance);
+    std::lock_guard<std::mutex> guard(owner->mutex);
+    const auto existing = owner->stringToPath.find(pathString);
+    if (existing != owner->stringToPath.end()) {
+        *path = existing->second;
+        return XR_SUCCESS;
+    }
+    const XrPath value = owner->nextPath++;
+    owner->stringToPath.emplace(pathString, value);
+    owner->pathToString.emplace(value, pathString);
+    *path = value;
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrPathToString(
+    XrInstance instance,
+    XrPath path,
+    uint32_t capacity,
+    uint32_t *count,
+    char *buffer
+) {
+    if (!instance || path == XR_NULL_PATH || !count) return XR_ERROR_VALIDATION_FAILURE;
+    auto *owner = instanceState(instance);
+    const auto found = owner->pathToString.find(path);
+    if (found == owner->pathToString.end()) return XR_ERROR_PATH_INVALID;
+    const uint32_t required = static_cast<uint32_t>(found->second.size() + 1);
+    *count = required;
+    if (capacity == 0) return XR_SUCCESS;
+    if (!buffer) return XR_ERROR_VALIDATION_FAILURE;
+    if (capacity < required) return XR_ERROR_SIZE_INSUFFICIENT;
+    std::memcpy(buffer, found->second.c_str(), required);
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrCreateActionSet(
+    XrInstance instance,
+    const XrActionSetCreateInfo *createInfo,
+    XrActionSet *actionSet
+) {
+    if (!instance || !createInfo || !actionSet ||
+        createInfo->type != XR_TYPE_ACTION_SET_CREATE_INFO)
+        return XR_ERROR_VALIDATION_FAILURE;
+    auto *state = new (std::nothrow) ActionSetState();
+    if (!state) return XR_ERROR_OUT_OF_MEMORY;
+    state->instance = instanceState(instance);
+    state->name = createInfo->actionSetName;
+    state->handle = reinterpret_cast<XrActionSet>(state);
+    *actionSet = state->handle;
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrDestroyActionSet(XrActionSet actionSet) {
+    if (!actionSet) return XR_ERROR_HANDLE_INVALID;
+    auto *state = reinterpret_cast<ActionSetState *>(actionSet);
+    for (auto *action : state->actions) {
+        state->instance->actionBindings.erase(action->handle);
+        delete action;
+    }
+    delete state;
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrCreateAction(
+    XrActionSet actionSet,
+    const XrActionCreateInfo *createInfo,
+    XrAction *action
+) {
+    if (!actionSet || !createInfo || !action ||
+        createInfo->type != XR_TYPE_ACTION_CREATE_INFO)
+        return XR_ERROR_VALIDATION_FAILURE;
+    if (createInfo->actionType < XR_ACTION_TYPE_BOOLEAN_INPUT ||
+        createInfo->actionType > XR_ACTION_TYPE_VIBRATION_OUTPUT)
+        return XR_ERROR_ACTION_TYPE_MISMATCH;
+    auto *owner = reinterpret_cast<ActionSetState *>(actionSet);
+    auto *state = new (std::nothrow) ActionState();
+    if (!state) return XR_ERROR_OUT_OF_MEMORY;
+    state->set = owner;
+    state->type = createInfo->actionType;
+    state->name = createInfo->actionName;
+    state->subactionPaths.assign(
+        createInfo->subactionPaths,
+        createInfo->subactionPaths + createInfo->countSubactionPaths
+    );
+    state->handle = reinterpret_cast<XrAction>(state);
+    owner->actions.push_back(state);
+    *action = state->handle;
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrDestroyAction(XrAction action) {
+    if (!action) return XR_ERROR_HANDLE_INVALID;
+    auto *state = reinterpret_cast<ActionState *>(action);
+    auto &actions = state->set->actions;
+    actions.erase(std::remove(actions.begin(), actions.end(), state), actions.end());
+    state->set->instance->actionBindings.erase(action);
+    delete state;
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrSuggestInteractionProfileBindings(
+    XrInstance instance,
+    const XrInteractionProfileSuggestedBinding *suggested
+) {
+    if (!instance || !suggested || suggested->type != XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING)
+        return XR_ERROR_VALIDATION_FAILURE;
+    auto *owner = instanceState(instance);
+    owner->currentInteractionProfile = suggested->interactionProfile;
+    for (uint32_t i = 0; i < suggested->countSuggestedBindings; ++i) {
+        const auto &binding = suggested->suggestedBindings[i];
+        auto *action = reinterpret_cast<ActionState *>(binding.action);
+        if (!action || action->set->instance != owner) return XR_ERROR_HANDLE_INVALID;
+        owner->actionBindings[binding.action].push_back(binding.binding);
+    }
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrAttachSessionActionSets(
+    XrSession session,
+    const XrSessionActionSetsAttachInfo *attachInfo
+) {
+    if (!session || !attachInfo || attachInfo->type != XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO)
+        return XR_ERROR_VALIDATION_FAILURE;
+    auto *owner = sessionState(session);
+    if (!owner->actionSets.empty()) return XR_ERROR_ACTIONSETS_ALREADY_ATTACHED;
+    for (uint32_t i = 0; i < attachInfo->countActionSets; ++i) {
+        auto *set = reinterpret_cast<ActionSetState *>(attachInfo->actionSets[i]);
+        if (!set || set->instance != owner->instance) return XR_ERROR_HANDLE_INVALID;
+        owner->actionSets.push_back(set);
+    }
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrSyncActions(
+    XrSession session,
+    const XrActionsSyncInfo *syncInfo
+) {
+    if (!session || !syncInfo || syncInfo->type != XR_TYPE_ACTIONS_SYNC_INFO)
+        return XR_ERROR_VALIDATION_FAILURE;
+    auto *owner = sessionState(session);
+    if (owner->actionSets.empty()) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
+    if (!owner->running) return XR_ERROR_SESSION_NOT_RUNNING;
+    owner->lastSyncTime = monotonicNow();
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateBoolean(
+    XrSession session,
+    const XrActionStateGetInfo *getInfo,
+    XrActionStateBoolean *state
+) {
+    if (!session || !getInfo || !state || getInfo->type != XR_TYPE_ACTION_STATE_GET_INFO ||
+        state->type != XR_TYPE_ACTION_STATE_BOOLEAN)
+        return XR_ERROR_VALIDATION_FAILURE;
+    auto *owner = sessionState(session);
+    auto *action = reinterpret_cast<ActionState *>(getInfo->action);
+    if (!action || action->type != XR_ACTION_TYPE_BOOLEAN_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
+
+    state->currentState = XR_FALSE;
+    state->changedSinceLastSync = XR_FALSE;
+    state->lastChangeTime = 0;
+    state->isActive = XR_FALSE;
+
+    MadeiraTrackingFrame frame{};
+    const std::string path = actionBindingString(owner->instance, getInfo->action, getInfo->subactionPath);
+    if (path.empty() || !readTrackingFrame(&frame)) return XR_SUCCESS;
+    bool pressed = false;
+    if (buttonForPath(frame, path, &pressed)) {
+        state->currentState = pressed ? XR_TRUE : XR_FALSE;
+        state->isActive = XR_TRUE;
+    }
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateFloat(
+    XrSession session,
+    const XrActionStateGetInfo *getInfo,
+    XrActionStateFloat *state
+) {
+    if (!session || !getInfo || !state || getInfo->type != XR_TYPE_ACTION_STATE_GET_INFO ||
+        state->type != XR_TYPE_ACTION_STATE_FLOAT)
+        return XR_ERROR_VALIDATION_FAILURE;
+    auto *owner = sessionState(session);
+    auto *action = reinterpret_cast<ActionState *>(getInfo->action);
+    if (!action || action->type != XR_ACTION_TYPE_FLOAT_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
+
+    state->currentState = 0;
+    state->changedSinceLastSync = XR_FALSE;
+    state->lastChangeTime = 0;
+    state->isActive = XR_FALSE;
+    MadeiraTrackingFrame frame{};
+    const std::string path = actionBindingString(owner->instance, getInfo->action, getInfo->subactionPath);
+    if (path.empty() || !readTrackingFrame(&frame)) return XR_SUCCESS;
+    float trigger = 0, squeeze = 0;
+    if (readControllerForPath(frame, path, nullptr, &trigger, &squeeze, nullptr)) {
+        if (path.find("/trigger/value") != std::string::npos) {
+            state->currentState = trigger;
+            state->isActive = XR_TRUE;
+        } else if (path.find("/squeeze/value") != std::string::npos) {
+            state->currentState = squeeze;
+            state->isActive = XR_TRUE;
+        }
+    }
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateVector2f(
+    XrSession session,
+    const XrActionStateGetInfo *getInfo,
+    XrActionStateVector2f *state
+) {
+    if (!session || !getInfo || !state || getInfo->type != XR_TYPE_ACTION_STATE_GET_INFO ||
+        state->type != XR_TYPE_ACTION_STATE_VECTOR2F)
+        return XR_ERROR_VALIDATION_FAILURE;
+    auto *owner = sessionState(session);
+    auto *action = reinterpret_cast<ActionState *>(getInfo->action);
+    if (!action || action->type != XR_ACTION_TYPE_VECTOR2F_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
+
+    state->currentState = {0, 0};
+    state->changedSinceLastSync = XR_FALSE;
+    state->lastChangeTime = 0;
+    state->isActive = XR_FALSE;
+    MadeiraTrackingFrame frame{};
+    const std::string path = actionBindingString(owner->instance, getInfo->action, getInfo->subactionPath);
+    if (path.empty() || path.find("/thumbstick") == std::string::npos ||
+        !readTrackingFrame(&frame)) return XR_SUCCESS;
+    XrVector2f stick{};
+    if (readControllerForPath(frame, path, nullptr, nullptr, nullptr, &stick)) {
+        state->currentState = stick;
+        state->isActive = XR_TRUE;
+    }
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStatePose(
+    XrSession session,
+    const XrActionStateGetInfo *getInfo,
+    XrActionStatePose *state
+) {
+    if (!session || !getInfo || !state || getInfo->type != XR_TYPE_ACTION_STATE_GET_INFO ||
+        state->type != XR_TYPE_ACTION_STATE_POSE)
+        return XR_ERROR_VALIDATION_FAILURE;
+    auto *action = reinterpret_cast<ActionState *>(getInfo->action);
+    if (!action || action->type != XR_ACTION_TYPE_POSE_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (sessionState(session)->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
+    state->isActive = XR_FALSE; // GameController supplies no tracked hand/controller pose.
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrCreateActionSpace(
+    XrSession session,
+    const XrActionSpaceCreateInfo *createInfo,
+    XrSpace *space
+) {
+    if (!session || !createInfo || !space || createInfo->type != XR_TYPE_ACTION_SPACE_CREATE_INFO)
+        return XR_ERROR_VALIDATION_FAILURE;
+    auto *owner = sessionState(session);
+    auto *action = reinterpret_cast<ActionState *>(createInfo->action);
+    if (!action || action->type != XR_ACTION_TYPE_POSE_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    auto *state = new (std::nothrow) SpaceState();
+    if (!state) return XR_ERROR_OUT_OF_MEMORY;
+    state->session = owner;
+    state->type = XR_REFERENCE_SPACE_TYPE_VIEW;
+    state->poseInReferenceSpace = createInfo->poseInActionSpace;
+    state->action = action;
+    state->subactionPath = createInfo->subactionPath;
+    *space = reinterpret_cast<XrSpace>(state);
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrGetCurrentInteractionProfile(
+    XrSession session,
+    XrPath topLevelUserPath,
+    XrInteractionProfileState *profile
+) {
+    if (!session || !profile || profile->type != XR_TYPE_INTERACTION_PROFILE_STATE ||
+        topLevelUserPath == XR_NULL_PATH)
+        return XR_ERROR_VALIDATION_FAILURE;
+    profile->interactionProfile = sessionState(session)->instance->currentInteractionProfile;
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateBoundSourcesForAction(
+    XrSession session,
+    const XrBoundSourcesForActionEnumerateInfo *info,
+    uint32_t capacity,
+    uint32_t *count,
+    XrPath *sources
+) {
+    if (!session || !info || !count || info->type != XR_TYPE_BOUND_SOURCES_FOR_ACTION_ENUMERATE_INFO)
+        return XR_ERROR_VALIDATION_FAILURE;
+    const auto found = sessionState(session)->instance->actionBindings.find(info->action);
+    const uint32_t required = found == sessionState(session)->instance->actionBindings.end()
+        ? 0u : static_cast<uint32_t>(found->second.size());
+    *count = required;
+    if (capacity == 0 || required == 0) return XR_SUCCESS;
+    if (!sources) return XR_ERROR_VALIDATION_FAILURE;
+    if (capacity < required) return XR_ERROR_SIZE_INSUFFICIENT;
+    std::copy(found->second.begin(), found->second.end(), sources);
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrGetInputSourceLocalizedName(
+    XrSession session,
+    const XrInputSourceLocalizedNameGetInfo *info,
+    uint32_t capacity,
+    uint32_t *count,
+    char *buffer
+) {
+    if (!session || !info || !count ||
+        info->type != XR_TYPE_INPUT_SOURCE_LOCALIZED_NAME_GET_INFO)
+        return XR_ERROR_VALIDATION_FAILURE;
+    auto *owner = sessionState(session)->instance;
+    const auto found = owner->pathToString.find(info->sourcePath);
+    if (found == owner->pathToString.end()) return XR_ERROR_PATH_INVALID;
+    const uint32_t required = static_cast<uint32_t>(found->second.size() + 1);
+    *count = required;
+    if (capacity == 0) return XR_SUCCESS;
+    if (!buffer) return XR_ERROR_VALIDATION_FAILURE;
+    if (capacity < required) return XR_ERROR_SIZE_INSUFFICIENT;
+    std::memcpy(buffer, found->second.c_str(), required);
+    return XR_SUCCESS;
+}
+
 XRAPI_ATTR XrResult XRAPI_CALL xrPollEvent(
     XrInstance instance,
     XrEventDataBuffer *eventData
