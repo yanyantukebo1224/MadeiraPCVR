@@ -1609,8 +1609,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateBoolean(
         return XR_ERROR_VALIDATION_FAILURE;
     auto *owner = sessionState(session);
     auto *action = reinterpret_cast<ActionState *>(getInfo->action);
-    if (!action || action->type != XR_ACTION_TYPE_BOOLEAN_INPUT)
-    if (!owner->running) return XR_ERROR_SESSION_NOT_RUNNING; return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!action || action->type != XR_ACTION_TYPE_BOOLEAN_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!owner->running) return XR_ERROR_SESSION_NOT_RUNNING;
     if (!actionSetAttached(owner, action->set)) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
     if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
 
@@ -1640,8 +1640,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateFloat(
         return XR_ERROR_VALIDATION_FAILURE;
     auto *owner = sessionState(session);
     auto *action = reinterpret_cast<ActionState *>(getInfo->action);
-    if (!action || action->type != XR_ACTION_TYPE_FLOAT_INPUT)
-    if (!owner->running) return XR_ERROR_SESSION_NOT_RUNNING; return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!action || action->type != XR_ACTION_TYPE_FLOAT_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!owner->running) return XR_ERROR_SESSION_NOT_RUNNING;
     if (!actionSetAttached(owner, action->set)) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
     if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
 
@@ -1675,8 +1675,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateVector2f(
         return XR_ERROR_VALIDATION_FAILURE;
     auto *owner = sessionState(session);
     auto *action = reinterpret_cast<ActionState *>(getInfo->action);
-    if (!action || action->type != XR_ACTION_TYPE_VECTOR2F_INPUT)
-    if (!owner->running) return XR_ERROR_SESSION_NOT_RUNNING; return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!action || action->type != XR_ACTION_TYPE_VECTOR2F_INPUT) return XR_ERROR_ACTION_TYPE_MISMATCH;
+    if (!owner->running) return XR_ERROR_SESSION_NOT_RUNNING;
     if (!actionSetAttached(owner, action->set)) return XR_ERROR_ACTIONSET_NOT_ATTACHED;
     if (owner->lastSyncTime == 0) return XR_ERROR_CALL_ORDER_INVALID;
 
