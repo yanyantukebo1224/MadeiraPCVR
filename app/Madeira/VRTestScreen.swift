@@ -41,13 +41,13 @@ struct VRTestScreen: View {
 
                         Spacer()
 
-                    Button("正面を再設定") {
-                        VRRuntimeSession.shared.recenter()
-                    }
-                    .font(.system(size: 15, weight: .semibold))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(.ultraThinMaterial, in: Capsule())
+                        Button("正面を再設定") {
+                            VRRuntimeSession.shared.recenter()
+                        }
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(.ultraThinMaterial, in: Capsule())
 
                         Button("追跡停止") {
                             VRRuntimeSession.shared.stop()
@@ -65,15 +65,19 @@ struct VRTestScreen: View {
                 Spacer()
 
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                    let running = wine_process_is_running() != 0
                     VStack(spacing: 4) {
                         Text(VRRuntimeSession.shared.isTrackingAvailable ? "ARKit 6DoF: TRACKING" : "ARKit 6DoF: WAITING")
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        if let error = VRRuntimeSession.shared.lastTrackingError {
+                        if running {
+                            Text("OpenXRゲーム実行中 — 表示画面を閉じないでください")
+                                .font(.system(size: 10, design: .monospaced))
+                        } else if let error = VRRuntimeSession.shared.lastTrackingError {
                             Text(error)
                                 .font(.system(size: 10, design: .monospaced))
                                 .lineLimit(2)
                         } else {
-                            Text("左右眼 Metal 表示 / OpenXR合成中は画面を開いたままに")
+                            Text("左右眼 Metal 表示 / ARKit 6DoF")
                                 .font(.system(size: 10, design: .monospaced))
                         }
                     }
