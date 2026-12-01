@@ -11,6 +11,7 @@
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdarg>
@@ -54,38 +55,11 @@ bool loadFunction(PFN_xrGetInstanceProcAddr gipa, XrInstance instance,
             return 20; \
     } while (0)
 
-struct RuntimeFunctions {
-    PFN_xrEnumerateInstanceExtensionProperties EnumerateInstanceExtensionProperties{};
-    PFN_xrCreateInstance CreateInstance{};
-    PFN_xrDestroyInstance DestroyInstance{};
-    PFN_xrGetSystem GetSystem{};
-    PFN_xrGetD3D11GraphicsRequirementsKHR GetD3D11GraphicsRequirements{};
-    PFN_xrCreateSession CreateSession{};
-    PFN_xrDestroySession DestroySession{};
-    PFN_xrBeginSession BeginSession{};
-    PFN_xrEndSession EndSession{};
-    PFN_xrRequestExitSession RequestExitSession{};
-    PFN_xrPollEvent PollEvent{};
-    PFN_xrEnumerateViewConfigurationViews EnumerateViewConfigurationViews{};
-    PFN_xrCreateReferenceSpace CreateReferenceSpace{};
-    PFN_xrDestroySpace DestroySpace{};
-    PFN_xrEnumerateSwapchainFormats EnumerateSwapchainFormats{};
-    PFN_xrCreateSwapchain CreateSwapchain{};
-    PFN_xrDestroySwapchain DestroySwapchain{};
-    PFN_xrEnumerateSwapchainImages EnumerateSwapchainImages{};
-    PFN_xrAcquireSwapchainImage AcquireSwapchainImage{};
-    PFN_xrWaitSwapchainImage WaitSwapchainImage{};
-    PFN_xrReleaseSwapchainImage ReleaseSwapchainImage{};
-    PFN_xrWaitFrame WaitFrame{};
-    PFN_xrBeginFrame BeginFrame{};
-    PFN_xrLocateViews LocateViews{};
-    PFN_xrEndFrame EndFrame{};
-};
-
-bool waitForReady(RuntimeFunctions &xr, XrInstance instance, XrSession session) {
+bool waitForReady(PFN_xrPollEvent pollEvent, PFN_xrBeginSession beginSession,
+                  XrInstance instance, XrSession session) {
     for (int attempt = 0; attempt < 300; ++attempt) {
         XrEventDataBuffer event{XR_TYPE_EVENT_DATA_BUFFER};
-        while (xr.PollEvent(instance, &event) == XR_SUCCESS) {
+        while (pollEvent(instance, &event) == XR_SUCCESS) {
             if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
                 const auto *changed =
                     reinterpret_cast<const XrEventDataSessionStateChanged *>(&event);
@@ -94,7 +68,7 @@ bool waitForReady(RuntimeFunctions &xr, XrInstance instance, XrSession session) 
                     XrSessionBeginInfo begin{XR_TYPE_SESSION_BEGIN_INFO};
                     begin.primaryViewConfigurationType =
                         XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
-                    const XrResult result = xr.BeginSession(session, &begin);
+                    const XrResult result = beginSession(session, &begin);
                     logLine("xrBeginSession: %d", result);
                     return XR_SUCCEEDED(result);
                 }
@@ -192,6 +166,26 @@ int main() {
     PFN_xrDestroyInstance xrDestroyInstance{};
     PFN_xrGetSystem xrGetSystem{};
     PFN_xrGetD3D11GraphicsRequirementsKHR xrGetD3D11GraphicsRequirements{};
+    PFN_xrCreateSession xrCreateSession{};
+    PFN_xrDestroySession xrDestroySession{};
+    PFN_xrBeginSession xrBeginSession{};
+    PFN_xrEndSession xrEndSession{};
+    PFN_xrRequestExitSession xrRequestExitSession{};
+    PFN_xrPollEvent xrPollEvent{};
+    PFN_xrEnumerateViewConfigurationViews xrEnumerateViewConfigurationViews{};
+    PFN_xrCreateReferenceSpace xrCreateReferenceSpace{};
+    PFN_xrDestroySpace xrDestroySpace{};
+    PFN_xrEnumerateSwapchainFormats xrEnumerateSwapchainFormats{};
+    PFN_xrCreateSwapchain xrCreateSwapchain{};
+    PFN_xrDestroySwapchain xrDestroySwapchain{};
+    PFN_xrEnumerateSwapchainImages xrEnumerateSwapchainImages{};
+    PFN_xrAcquireSwapchainImage xrAcquireSwapchainImage{};
+    PFN_xrWaitSwapchainImage xrWaitSwapchainImage{};
+    PFN_xrReleaseSwapchainImage xrReleaseSwapchainImage{};
+    PFN_xrWaitFrame xrWaitFrame{};
+    PFN_xrBeginFrame xrBeginFrame{};
+    PFN_xrLocateViews xrLocateViews{};
+    PFN_xrEndFrame xrEndFrame{};
     if (!loadFunction(gipa, instance, "xrDestroyInstance", &xrDestroyInstance) ||
         !loadFunction(gipa, instance, "xrGetSystem", &xrGetSystem) ||
         !loadFunction(gipa, instance, "xrGetD3D11GraphicsRequirementsKHR",
@@ -264,7 +258,6 @@ int main() {
         return 13;
     }
 
-    LOAD_XR(DestroyInstance);
     LOAD_XR(CreateSession);
     LOAD_XR(DestroySession);
     LOAD_XR(BeginSession);
@@ -300,7 +293,7 @@ int main() {
         return 14;
     }
 
-    if (!waitForReady(xr, instance, session)) {
+    if (!waitForReady(xrPollEvent, xrBeginSession, instance, session)) {
         xrDestroySession(session);
         context->Release(); device->Release(); xrDestroyInstance(instance);
         FreeLibrary(loader);
@@ -424,7 +417,8 @@ int main() {
         return 25;
     }
 
-    std::vector<std::array<ID3D11RenderTargetView *, 2>> renderTargets(imageCount);
+    std::vector<std::array<ID3D11RenderTargetView *, 2>> renderTargets(
+        imageCount, std::array<ID3D11RenderTargetView *, 2>{nullptr, nullptr});
     for (uint32_t imageIndex = 0; imageIndex < imageCount; ++imageIndex) {
         for (uint32_t eye = 0; eye < 2; ++eye) {
             D3D11_RENDER_TARGET_VIEW_DESC viewDesc{};
