@@ -46,6 +46,8 @@ assert "xrAcquireSwapchainImage" in runtime and "xrWaitSwapchainImage" in runtim
 assert "xrReleaseSwapchainImage" in runtime and "xrDestroySwapchain" in runtime
 assert "XR_KHR_D3D11_ENABLE_EXTENSION_NAME" in runtime
 assert "ID3D11Device" in runtime and "CreateTexture2D" in runtime
+assert "xrGetD3D11GraphicsRequirementsKHR" in runtime
+assert "IDXGIFactory1" in runtime and "D3D_FEATURE_LEVEL_11_0" in runtime
 assert "D3D11_QUERY_EVENT" in runtime
 assert "runD3D11SwapchainSmoke" in smoke
 assert "MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW" in readme
