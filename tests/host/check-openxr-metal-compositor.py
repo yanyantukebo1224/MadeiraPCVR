@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Structural checks for the native DXMT-to-Metal OpenXR compositor bridge."""
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[2]
 runtime = (ROOT / "openxr-runtime/src/runtime.cpp").read_text()
@@ -20,9 +21,33 @@ for token in (
     "madeira_dxmt_get_shared_event_info",
     "madeira_dxmt_wait_for_compositor_ack",
     "WMT::SharedEvent",
+    "WMT::SharedEvent event;",
+    "event.handle = static_cast<obj_handle_t>(eventHandle)",
     "dxmt::MTLD3D11Device",
 ):
     assert token in patch, f"DXMT patch missing {token}"
+
+patch_lines = patch.splitlines()
+for index, line in enumerate(patch_lines):
+    match = re.match(r"@@ -(\\d+),(\\d+) \\+(\\d+),(\\d+) @@", line)
+    if not match:
+        continue
+    expected_old, expected_new = int(match.group(2)), int(match.group(4))
+    actual_old = actual_new = 0
+    for patch_line in patch_lines[index + 1:]:
+        if patch_line.startswith("diff --git "):
+            break
+        if patch_line.startswith(" "):
+            actual_old += 1
+            actual_new += 1
+        elif patch_line.startswith("-"):
+            actual_old += 1
+        elif patch_line.startswith("+"):
+            actual_new += 1
+    assert (actual_old, actual_new) == (expected_old, expected_new), (
+        f"DXMT patch hunk count mismatch at {line}: "
+        f"actual {(actual_old, actual_new)}"
+    )
 
 for token in (
     "sizeof(MadeiraCompositorFrame) == 204",
