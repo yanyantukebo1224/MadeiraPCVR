@@ -8,6 +8,9 @@ cmake = (ROOT / "openxr-runtime/CMakeLists.txt").read_text()
 manifest = (ROOT / "openxr-runtime/runtime_manifest.json").read_text()
 smoke = (ROOT / "openxr-runtime/tests/runtime_smoke.cpp").read_text()
 readme = (ROOT / "openxr-runtime/README.md").read_text()
+build_script = (ROOT / "build/openxr-runtime/build.sh").read_text()
+component_spec = (ROOT / "tools/build/runtime-components.json").read_text()
+component_builder = (ROOT / "tools/build/build-runtime-component.sh").read_text()
 
 for token in (
     "xrNegotiateLoaderRuntimeInterface",
@@ -39,6 +42,10 @@ assert "XR_ERROR_GRAPHICS_DEVICE_INVALID" in runtime
 assert "leftButtons" in runtime and "rightThumbY" in runtime
 assert "release-1.1.65" in cmake
 assert "MadeiraOpenXRRuntime.dll" in manifest
+assert "arm64ec-w64-mingw32-clang++" in build_script
+assert "MadeiraOpenXRRuntime.dll" in build_script
+assert '"openxr-runtime"' in component_spec
+assert "openxr-runtime) bash" in component_builder
 assert "xrNegotiateLoaderRuntimeInterface" in manifest
 assert "xrNegotiateLoaderRuntimeInterface" in smoke
 assert "not game-ready" in readme.lower()
