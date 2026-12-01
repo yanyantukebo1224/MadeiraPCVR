@@ -50,7 +50,7 @@
 namespace {
 
 constexpr XrSystemId kSystemId = 1;
-// Keep the loader negotiation and xrEnumerateInstanceVersion contract identical.
+// Report the same supported API version through the loader negotiation ABI.
 constexpr XrVersion kRuntimeApiVersion = XR_MAKE_VERSION(1, 0, 34);
 constexpr XrTime kFramePeriod = 16'666'667; // 60 Hz: iPhone16e's native display cadence.
 
