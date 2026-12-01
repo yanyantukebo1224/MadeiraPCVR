@@ -23,8 +23,6 @@ for token in (
     "madeira_dxmt_get_metal_texture_handle",
     "madeira_dxmt_get_shared_event_info",
     "madeira_dxmt_wait_for_compositor_ack",
-    "MADEIRA_OPENXR_TESTING",
-    "gTestCompositorAckWaitCount",
     "queryDesc.Query = D3D11_QUERY_EVENT",
     "context->End(completion)",
     "completion->Release()",
@@ -80,6 +78,10 @@ for token in (
     "std::isfinite(value)",
     "view.next != nullptr",
     "projection->layerFlags != 0",
+    "MADEIRA_OPENXR_TESTING",
+    "MADEIRA_OPENXR_TEST_COMPOSITOR",
+    "gTestCompositorAckWaitCount",
+    "MadeiraOpenXRTestGetAckWaitCount",
 ):
     assert token in runtime, f"OpenXR compositor runtime missing {token}"
 
