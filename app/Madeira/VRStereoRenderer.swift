@@ -28,6 +28,7 @@ final class VRStereoRenderer {
     private var gameTextureViewCache: [String: MTLTexture] = [:]
     private var gameSharedEventHandle: UInt64 = 0
     private var gameSharedEvent: MTLSharedEvent?
+    private var cachedGameOutput: MTLTexture?
     private var eyeSize = CGSize.zero
     private let vertices: [Vertex]
 
@@ -100,7 +101,16 @@ final class VRStereoRenderer {
 
     func draw(to layer: CAMetalLayer, frame: VRRuntimeFrame?, gameFrame: VRCompositorFrame? = nil) {
         if let gameFrame {
-            drawGameFrame(to: layer, frame: gameFrame)
+            if gameFrame.isActive {
+                drawGameFrame(to: layer, frame: gameFrame)
+                return
+            }
+            cachedGameOutput = nil
+            gameTextureCache.removeAll()
+            gameTextureViewCache.removeAll()
+        }
+        if cachedGameOutput != nil {
+            drawCachedGameOutput(to: layer)
             return
         }
         guard let drawable = layer.nextDrawable(),
@@ -135,15 +145,17 @@ final class VRStereoRenderer {
         command.commit()
     }
 
-    /// Samples the actual DXMT-owned Metal swapchain images directly into the
-    /// phone's SBS drawable. No CPU readback or frame copy is performed.
+    /// Samples each DXMT swapchain image once into an app-owned SBS texture.
+    /// The source image can be acknowledged and reused after this pass; later
+    /// display refreshes only blit the cached SBS result.
     private func drawGameFrame(to layer: CAMetalLayer, frame: VRCompositorFrame) {
         guard frame.eyes.count == 2,
               let drawable = layer.nextDrawable(),
               let command = queue.makeCommandBuffer(),
               let sharedEvent = resolveSharedEvent(frame.sharedEventHandle),
               let left = resolveGameTexture(frame.eyes[0]),
-              let right = resolveGameTexture(frame.eyes[1]) else { return }
+              let right = resolveGameTexture(frame.eyes[1]),
+              let output = cachedGameOutputTexture(matching: drawable.texture) else { return }
 
         command.encodeWaitForEvent(sharedEvent, value: frame.sharedEventValue)
 
@@ -154,18 +166,75 @@ final class VRStereoRenderer {
         }
 
         let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
+        pass.colorAttachments[0].texture = output
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].storeAction = .store
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
         encoder.setRenderPipelineState(compositePipeline)
         encoder.setFragmentSamplerState(sampler, index: 0)
-
         compositeGameEye(frame.eyes[0], texture: left, eye: 0, encoder: encoder)
         compositeGameEye(frame.eyes[1], texture: right, eye: 1, encoder: encoder)
         encoder.endEncoding()
-        VRCompositorFrameBridge.shared.encodeAcknowledgement(for: frame, on: command)
+
+        guard VRCompositorFrameBridge.shared.encodeAcknowledgement(for: frame, on: command),
+              let blit = command.makeBlitCommandEncoder() else { return }
+        blit.copy(
+            from: output,
+            sourceSlice: 0,
+            sourceLevel: 0,
+            sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+            sourceSize: MTLSize(width: output.width, height: output.height, depth: 1),
+            to: drawable.texture,
+            destinationSlice: 0,
+            destinationLevel: 0,
+            destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0)
+        )
+        blit.endEncoding()
+        command.present(drawable)
+        command.commit()
+    }
+
+    private func cachedGameOutputTexture(matching drawable: MTLTexture) -> MTLTexture? {
+        if let cachedGameOutput,
+           cachedGameOutput.width == drawable.width,
+           cachedGameOutput.height == drawable.height,
+           cachedGameOutput.pixelFormat == drawable.pixelFormat {
+            return cachedGameOutput
+        }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: drawable.pixelFormat,
+            width: drawable.width,
+            height: drawable.height,
+            mipmapped: false
+        )
+        descriptor.storageMode = .private
+        descriptor.usage = [.renderTarget, .shaderRead]
+        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        cachedGameOutput = texture
+        return texture
+    }
+
+    private func drawCachedGameOutput(to layer: CAMetalLayer) {
+        guard let cachedGameOutput,
+              let drawable = layer.nextDrawable(),
+              cachedGameOutput.width == drawable.texture.width,
+              cachedGameOutput.height == drawable.texture.height,
+              cachedGameOutput.pixelFormat == drawable.texture.pixelFormat,
+              let command = queue.makeCommandBuffer(),
+              let blit = command.makeBlitCommandEncoder() else { return }
+        blit.copy(
+            from: cachedGameOutput,
+            sourceSlice: 0,
+            sourceLevel: 0,
+            sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+            sourceSize: MTLSize(width: cachedGameOutput.width, height: cachedGameOutput.height, depth: 1),
+            to: drawable.texture,
+            destinationSlice: 0,
+            destinationLevel: 0,
+            destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0)
+        )
+        blit.endEncoding()
         command.present(drawable)
         command.commit()
     }
