@@ -304,11 +304,29 @@ using MadeiraGetNativeMetalTextureHandle = uintptr_t (WINAPI *)(ID3D11Resource *
 using MadeiraGetSharedEventInfo = BOOL (WINAPI *)(ID3D11Device *, uintptr_t *, uint64_t *);
 using MadeiraWaitForCompositorAck = BOOL (WINAPI *)(uint64_t, uint64_t, uint64_t);
 
+#if defined(MADEIRA_OPENXR_TESTING)
+std::atomic<uint32_t> gTestCompositorAckWaitCount{0};
+#endif
+
+bool testCompositorEnabled() {
+#if defined(MADEIRA_OPENXR_TESTING)
+    char value[8]{};
+    return GetEnvironmentVariableA("MADEIRA_OPENXR_TEST_COMPOSITOR",
+                                   value, sizeof(value)) > 0 && value[0] == '1';
+#else
+    return false;
+#endif
+}
+
 HMODULE dxmtD3D11Module() {
     return GetModuleHandleA("d3d11.dll");
 }
 
 uintptr_t nativeMetalTextureHandle(ID3D11Resource *resource) {
+#if defined(MADEIRA_OPENXR_TESTING)
+    if (testCompositorEnabled())
+        return reinterpret_cast<uintptr_t>(resource);
+#endif
     HMODULE module = dxmtD3D11Module();
     if (!module) return 0;
     auto getHandle = reinterpret_cast<MadeiraGetNativeMetalTextureHandle>(
@@ -317,6 +335,14 @@ uintptr_t nativeMetalTextureHandle(ID3D11Resource *resource) {
 }
 
 BOOL nativeSharedEventInfo(ID3D11Device *device, uintptr_t *eventHandle, uint64_t *eventValue) {
+    if (!device || !eventHandle || !eventValue) return FALSE;
+#if defined(MADEIRA_OPENXR_TESTING)
+    if (testCompositorEnabled()) {
+        *eventHandle = 1;
+        *eventValue = 1;
+        return TRUE;
+    }
+#endif
     HMODULE module = dxmtD3D11Module();
     if (!module) return FALSE;
     auto getInfo = reinterpret_cast<MadeiraGetSharedEventInfo>(
@@ -325,6 +351,9 @@ BOOL nativeSharedEventInfo(ID3D11Device *device, uintptr_t *eventHandle, uint64_
 }
 
 uint64_t compositorAckEventHandle() {
+#if defined(MADEIRA_OPENXR_TESTING)
+    if (testCompositorEnabled()) return 1;
+#endif
     char value[64]{};
     const DWORD length = GetEnvironmentVariableA("MADEIRA_VR_COMPOSITOR_ACK_EVENT",
                                                    value, sizeof(value));
@@ -333,6 +362,12 @@ uint64_t compositorAckEventHandle() {
 }
 
 BOOL waitForCompositorAck(uint64_t eventHandle, uint64_t value, uint64_t timeoutMs) {
+#if defined(MADEIRA_OPENXR_TESTING)
+    if (testCompositorEnabled()) {
+        ++gTestCompositorAckWaitCount;
+        return eventHandle == 1 && value != 0 ? TRUE : FALSE;
+    }
+#endif
     HMODULE module = dxmtD3D11Module();
     if (!module) return FALSE;
     auto wait = reinterpret_cast<MadeiraWaitForCompositorAck>(
@@ -340,6 +375,9 @@ BOOL waitForCompositorAck(uint64_t eventHandle, uint64_t value, uint64_t timeout
     return wait ? wait(eventHandle, value, timeoutMs) : FALSE;
 }
 bool compositorAckWaitAvailable() {
+#if defined(MADEIRA_OPENXR_TESTING)
+    if (testCompositorEnabled()) return true;
+#endif
     HMODULE module = dxmtD3D11Module();
     return module && GetProcAddress(module, "madeira_dxmt_wait_for_compositor_ack") != nullptr;
 }
@@ -456,6 +494,12 @@ XrResult enumerateInstanceExtensions(
 } // namespace
 
 extern "C" {
+
+#if defined(MADEIRA_OPENXR_TESTING)
+MADEIRA_EXPORT uint32_t MadeiraOpenXRTestGetAckWaitCount() {
+    return gTestCompositorAckWaitCount.load();
+}
+#endif
 
 XRAPI_ATTR XrResult XRAPI_CALL xrGetInstanceProcAddr(
     XrInstance instance,
