@@ -11,6 +11,7 @@
 #include <openxr/openxr_platform.h>
 #endif
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
