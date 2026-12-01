@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -101,7 +102,11 @@ struct MadeiraCompositorFrame {
 #pragma pack(pop)
 
 constexpr uint32_t kCompositorMagic = 0x4D565246; // "MVRF"
+static_assert(sizeof(MadeiraEyeLayer) == 72, "compositor eye ABI changed");
 static_assert(sizeof(MadeiraCompositorFrame) == 204, "compositor bridge ABI changed");
+static_assert(offsetof(MadeiraCompositorFrame, sequence) == 8, "compositor sequence offset changed");
+static_assert(offsetof(MadeiraCompositorFrame, sharedEventHandle) == 36, "compositor event handle offset changed");
+static_assert(offsetof(MadeiraCompositorFrame, eyes) == 52, "compositor eye array offset changed");
 static_assert(offsetof(MadeiraCompositorFrame, sequenceEnd) == 196, "compositor sequence offset changed");
 
 bool readTrackingFrame(MadeiraTrackingFrame *frame) {
@@ -1101,13 +1106,31 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(
             reinterpret_cast<const XrCompositionLayerProjection *>(base);
         auto *layerSpace = spaceState(projection->space);
         if (!layerSpace || layerSpace->session != state || projection->viewCount != 2 ||
-            !projection->views)
+            !projection->views || projection->next != nullptr || projection->layerFlags != 0)
             return XR_ERROR_LAYER_INVALID;
 
         for (uint32_t eye = 0; eye < 2; ++eye) {
             const XrCompositionLayerProjectionView &view = projection->views[eye];
-            if (view.type != XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW)
+            if (view.type != XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW ||
+                view.next != nullptr)
                 return XR_ERROR_LAYER_INVALID;
+            const XrPosef &pose = view.pose;
+            const XrFovf &fov = view.fov;
+            const float poseNorm = pose.orientation.x * pose.orientation.x +
+                pose.orientation.y * pose.orientation.y +
+                pose.orientation.z * pose.orientation.z +
+                pose.orientation.w * pose.orientation.w;
+            const auto finite = [](float value) { return std::isfinite(value); };
+            if (!finite(pose.position.x) || !finite(pose.position.y) ||
+                !finite(pose.position.z) || !finite(pose.orientation.x) ||
+                !finite(pose.orientation.y) || !finite(pose.orientation.z) ||
+                !finite(pose.orientation.w) || poseNorm < 0.5f || poseNorm > 1.5f ||
+                !finite(fov.angleLeft) || !finite(fov.angleRight) ||
+                !finite(fov.angleUp) || !finite(fov.angleDown) ||
+                fov.angleLeft >= fov.angleRight || fov.angleDown >= fov.angleUp ||
+                fov.angleLeft <= -1.5708f || fov.angleRight >= 1.5708f ||
+                fov.angleDown <= -1.5708f || fov.angleUp >= 1.5708f)
+                return XR_ERROR_POSE_INVALID;
             auto *swapchain = reinterpret_cast<SwapchainState *>(view.subImage.swapchain);
             if (!swapchain || swapchain->session != state ||
                 std::find(state->swapchains.begin(), state->swapchains.end(), swapchain) ==
