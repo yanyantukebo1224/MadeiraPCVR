@@ -13,7 +13,7 @@ struct VRRuntimeFrame: Sendable {
 
 /// Owns the iOS-side tracking and input providers and exposes one coherent snapshot API.
 /// This is the native runtime foundation; it does not claim to implement OpenXR yet.
-final class VRRuntimeSession {
+final class VRRuntimeSession {\n    static let shared = VRRuntimeSession()
     private let trackingProvider: VRARKitTrackingProvider
     private let controllerProvider: VRGameControllerInputProvider
     private let lock = NSLock()
@@ -139,11 +139,11 @@ final class VRRuntimeSession {
     private func removeDisconnectedControllers() {
         let connected = GCController.controllers().filter { $0.extendedGamepad != nil }
         for handedness in [VRHandedness.left, .right] {
-            guard let assigned = controllerProvider.assignedController(for: handedness),
-                  connected.contains(where: { $0 === assigned }) else {
-                controllerProvider.assign(nil, to: handedness)
+            if let assigned = controllerProvider.assignedController(for: handedness),
+               connected.contains(where: { $0 === assigned }) {
                 continue
             }
+            controllerProvider.assign(nil, to: handedness)
         }
         assignNewControllers()
     }
