@@ -220,6 +220,7 @@
     "inputs": [
       "tools/build/runtime-components.json",
       "openxr-runtime/**",
+      "tests/openxr-smoke-game/**",
       "build/openxr-runtime/**",
       "tools/build/setup-llvm-mingw.sh",
       "tools/build/build-runtime-component.sh"
