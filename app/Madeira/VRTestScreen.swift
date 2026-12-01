@@ -95,7 +95,10 @@ struct VRTestScreen: View {
             // VRStereoSurface.makeUIView starts ARKit and the 16 ms tracking
             // publisher. Defer the optional launch callback one run-loop turn
             // so the Metal display link is installed before Wine begins.
-            DispatchQueue.main.async { onReady?() }
+            DispatchQueue.main.async {
+                if onReady != nil { wineSessionActive = true }
+                onReady?()
+            }
         }
     }
 }
