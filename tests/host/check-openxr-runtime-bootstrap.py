@@ -8,6 +8,9 @@ cmake = (ROOT / "openxr-runtime/CMakeLists.txt").read_text()
 manifest = (ROOT / "openxr-runtime/runtime_manifest.json").read_text()
 smoke = (ROOT / "openxr-runtime/tests/runtime_smoke.cpp").read_text()
 readme = (ROOT / "openxr-runtime/README.md").read_text()
+wine_bridge = (ROOT / "app/Madeira/WineProcessBridge.m").read_text()
+tracking_bridge = (ROOT / "app/Madeira/VRTrackingFileBridge.swift").read_text()
+session = (ROOT / "app/Madeira/VRRuntimeSession.swift").read_text()
 build_script = (ROOT / "build/openxr-runtime/build.sh").read_text()
 component_spec = (ROOT / "tools/build/runtime-components.json").read_text()
 component_builder = (ROOT / "tools/build/build-runtime-component.sh").read_text()
@@ -48,5 +51,11 @@ assert '"openxr-runtime"' in component_spec
 assert "openxr-runtime) bash" in component_builder
 assert "xrNegotiateLoaderRuntimeInterface" in manifest
 assert "xrNegotiateLoaderRuntimeInterface" in smoke
+assert "xrGetActionStateBoolean" in runtime and "xrGetActionStateVector2f" in runtime
+assert "V:\\\\madeira-vr-tracking.bin" in tracking_bridge
+assert "MADEIRA_VR_TRACKING_DIR" in tracking_bridge
+assert "madeira_ensure_dosdevice_link" in wine_bridge
+assert '@"M:\\\\arm64ec-windows\\\\MadeiraOpenXRRuntime.json"' in wine_bridge
+assert "startBridgePublisher()" in session
 assert "not game-ready" in readme.lower()
 print("Independent OpenXR runtime bootstrap checks passed.")
