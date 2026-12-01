@@ -112,6 +112,9 @@ static int runD3D11SwapchainSmoke() {
         gipa, instance, "xrGetD3D11GraphicsRequirementsKHR");
     auto createSession = load<PFN_xrCreateSession>(gipa, instance, "xrCreateSession");
     auto beginSession = load<PFN_xrBeginSession>(gipa, instance, "xrBeginSession");
+    auto waitFrame = load<PFN_xrWaitFrame>(gipa, instance, "xrWaitFrame");
+    auto beginFrame = load<PFN_xrBeginFrame>(gipa, instance, "xrBeginFrame");
+    auto endFrame = load<PFN_xrEndFrame>(gipa, instance, "xrEndFrame");
     auto endSession = load<PFN_xrEndSession>(gipa, instance, "xrEndSession");
     auto destroySession = load<PFN_xrDestroySession>(gipa, instance, "xrDestroySession");
     auto destroyInstance = load<PFN_xrDestroyInstance>(gipa, instance, "xrDestroyInstance");
@@ -122,8 +125,9 @@ static int runD3D11SwapchainSmoke() {
     auto acquireImage = load<PFN_xrAcquireSwapchainImage>(gipa, instance, "xrAcquireSwapchainImage");
     auto waitImage = load<PFN_xrWaitSwapchainImage>(gipa, instance, "xrWaitSwapchainImage");
     auto releaseImage = load<PFN_xrReleaseSwapchainImage>(gipa, instance, "xrReleaseSwapchainImage");
-    if (!getSystem || !createSession || !beginSession || !endSession || !destroySession ||
-        !destroyInstance || !getGraphicsRequirements || !enumerateFormats || !createSwapchain || !destroySwapchain ||
+    if (!getSystem || !createSession || !beginSession || !waitFrame || !beginFrame || !endFrame ||
+        !endSession || !destroySession || !destroyInstance || !getGraphicsRequirements ||
+        !enumerateFormats || !createSwapchain || !destroySwapchain ||
         !enumerateImages || !acquireImage || !waitImage || !releaseImage) return 45;
 
     XrSystemGetInfo systemInfo{XR_TYPE_SYSTEM_GET_INFO};
@@ -177,6 +181,40 @@ static int runD3D11SwapchainSmoke() {
     XrSwapchainImageWaitInfo waitInfo{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
     waitInfo.timeout = XR_INFINITE_DURATION;
     XrSwapchainImageReleaseInfo releaseInfo{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+    // Acquire the complete image ring before releasing anything. The runtime
+    // must not hand the same image out twice while it is still acquired.
+    uint32_t held[3] = {UINT32_MAX, UINT32_MAX, UINT32_MAX};
+    for (uint32_t i = 0; i < imageCount; ++i) {
+        if (XR_FAILED(acquireImage(swapchain, &acquireInfo, &held[i])) ||
+            held[i] >= imageCount) return 54;
+        for (uint32_t j = 0; j < i; ++j)
+            if (held[j] == held[i]) return 62;
+    }
+    uint32_t unavailable = UINT32_MAX;
+    if (acquireImage(swapchain, &acquireInfo, &unavailable) != XR_ERROR_CALL_ORDER_INVALID)
+        return 63;
+    if (releaseImage(swapchain, &releaseInfo) != XR_ERROR_CALL_ORDER_INVALID)
+        return 64;
+    for (uint32_t i = 0; i < imageCount; ++i) {
+        if (XR_FAILED(waitImage(swapchain, &waitInfo))) return 55;
+        if (i == 0 && waitImage(swapchain, &waitInfo) != XR_ERROR_CALL_ORDER_INVALID)
+            return 65;
+        if (XR_FAILED(releaseImage(swapchain, &releaseInfo))) return 56;
+    }
+
+    // Exercise the OpenXR frame state machine independently of projection
+    // presentation; the DXMT/iOS GPU bridge is covered by separate integration.
+    XrFrameWaitInfo frameWaitInfo{XR_TYPE_FRAME_WAIT_INFO};
+    XrFrameState frameState{XR_TYPE_FRAME_STATE};
+    XrFrameBeginInfo frameBeginInfo{XR_TYPE_FRAME_BEGIN_INFO};
+    XrFrameEndInfo frameEndInfo{XR_TYPE_FRAME_END_INFO};
+    frameEndInfo.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
+    if (XR_FAILED(waitFrame(session, &frameWaitInfo, &frameState)) ||
+        frameState.shouldRender != XR_TRUE ||
+        XR_FAILED(beginFrame(session, &frameBeginInfo))) return 66;
+    frameEndInfo.displayTime = frameState.predictedDisplayTime;
+    if (XR_FAILED(endFrame(session, &frameEndInfo))) return 67;
+
     for (int frame = 0; frame < 5; ++frame) {
         uint32_t index = UINT32_MAX;
         if (XR_FAILED(acquireImage(swapchain, &acquireInfo, &index)) || index >= imageCount)
