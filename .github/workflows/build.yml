@@ -200,12 +200,8 @@ jobs:
       - id: cache
         uses: actions/cache@v4
         with:
-          # v2 adds the compiler trees so a cache hit avoids rebuilding Wine/DXMT.
-          key: plan19-${{ steps.sdk.outputs.key }}-${{ steps.key.outputs.key }}-v2
-          path: |
-            app/Madeira/i386-windows
-            wine/build-i386
-            dxmt/build-pe-i386
+          key: plan19-${{ steps.sdk.outputs.key }}-${{ steps.key.outputs.key }}-v3
+          path: app/Madeira/i386-windows
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
@@ -255,10 +251,29 @@ jobs:
         run: bash tools/build/ci-input-key.sh
       - id: key
         run: python3 tools/build/runtime-components.py key '${{ matrix.component }}' >> "$GITHUB_OUTPUT"
+      - name: Prepare Windows submodules before restoring build cache
+        if: matrix.component == 'windows'
+        run: git submodule update --init --recursive --depth 1 wine dxmt FEX
       - uses: actions/cache@v4
         with:
           key: ${{ steps.key.outputs.key }}
           path: .runtime-cache/${{ matrix.component }}
+      - name: Cache OpenXR CMake build tree
+        if: matrix.component == 'openxr-runtime'
+        uses: actions/cache@v4
+        with:
+          key: ${{ steps.key.outputs.key }}-cmake-v1
+          path: build/openxr-runtime-arm64ec
+      - name: Cache Windows Wine and DXMT build trees
+        if: matrix.component == 'windows'
+        uses: actions/cache@v4
+        with:
+          key: ${{ steps.key.outputs.key }}-intermediates-v1
+          path: |
+            wine/build-macos
+            wine/build-arm64ec
+            dxmt/build-arm64ec
+            dxmt/build-aarch64
       - if: contains(fromJSON('["dock","windows","openxr-runtime","mesa-d3d12","vulkan-pe"]'), matrix.component)
         uses: actions/cache@v4
         with:
