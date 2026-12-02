@@ -13,6 +13,48 @@ if(NOT openxr_sdk_POPULATED)
     FetchContent_Populate(openxr_sdk)
 endif()
 
+# OpenXR-SDK 1.1.65 assumes every non-Apple Clang target uses an ELF
+# version script. llvm-mingw is Clang targeting PE/COFF, where lld rejects
+# --version-script. Keep the export map only for actual UNIX targets.
+if(WIN32)
+    set(_madeira_loader_cmake "${openxr_sdk_SOURCE_DIR}/src/loader/CMakeLists.txt")
+    file(READ "${_madeira_loader_cmake}" _madeira_loader_contents)
+    set(_madeira_loader_elf_block [=[
+    else()
+        set_target_properties(
+            openxr_loader
+            PROPERTIES
+                LINK_FLAGS
+                "-Wl,--version-script=\"${CMAKE_CURRENT_SOURCE_DIR}/openxr-loader.map\""
+        )
+        target_sources(
+            openxr_loader
+            PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/openxr-loader.map"
+        )
+    endif()
+]=])
+    set(_madeira_loader_unix_block [=[
+    elseif(UNIX)
+        set_target_properties(
+            openxr_loader
+            PROPERTIES
+                LINK_FLAGS
+                "-Wl,--version-script=\"${CMAKE_CURRENT_SOURCE_DIR}/openxr-loader.map\""
+        )
+        target_sources(
+            openxr_loader
+            PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/openxr-loader.map"
+        )
+    endif()
+]=])
+    string(FIND "${_madeira_loader_contents}" "${_madeira_loader_elf_block}" _madeira_loader_block_pos)
+    if(_madeira_loader_block_pos EQUAL -1)
+        message(FATAL_ERROR "Could not locate the pinned OpenXR Loader ELF version-script block; refusing an unsafe patch")
+    endif()
+    string(REPLACE "${_madeira_loader_elf_block}" "${_madeira_loader_unix_block}" _madeira_loader_contents "${_madeira_loader_contents}")
+    file(WRITE "${_madeira_loader_cmake}" "${_madeira_loader_contents}")
+endif()
+
 if(WIN32)
     set(BUILD_LOADER ON CACHE BOOL "Build the OpenXR loader" FORCE)
     set(DYNAMIC_LOADER ON CACHE BOOL "Build the OpenXR loader as a DLL" FORCE)
