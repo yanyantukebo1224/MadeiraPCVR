@@ -19,6 +19,10 @@ patches=("$R"/build/dxmt-patches/*.patch)
 if [ "${1:-}" = --revert ]; then
     for ((i = ${#patches[@]} - 1; i >= 0; i--)); do
         p="${patches[$i]}"
+        if [ "$(basename "$p")" = "0002-openxr-metal-texture-export.patch" ]; then
+            python3 "$R/build/dxmt-patches/apply-openxr-export.py" "$S" "$p" --revert
+            continue
+        fi
         if git -C "$S" apply --reverse --check "$p" 2>/dev/null; then
             git -C "$S" apply --reverse "$p"
             echo "dxmt-patches: reverted $(basename "$p")"
