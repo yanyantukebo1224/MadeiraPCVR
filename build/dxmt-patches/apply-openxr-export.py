@@ -11,9 +11,10 @@ import sys
 
 
 def main():
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: apply-openxr-export.py DXMT_ROOT PATCH_FILE")
+    if len(sys.argv) not in (3, 4):
+        raise SystemExit("usage: apply-openxr-export.py DXMT_ROOT PATCH_FILE [--revert]")
     root, patch_path = Path(sys.argv[1]), Path(sys.argv[2])
+    revert = len(sys.argv) == 4 and sys.argv[3] == "--revert"
     patch = patch_path.read_text()
     sections = re.split(r"(?=^diff --git )", patch, flags=re.M)
     changed = []
@@ -33,22 +34,32 @@ def main():
         marker = ("madeira_dxmt_get_metal_texture_handle"
                   if relative.endswith("d3d11_texture_device.cpp")
                   else "madeira_dxmt_get_shared_event_info")
-        if marker in text:
-            continue
         if relative.endswith("d3d11_texture_device.cpp"):
             anchor = "} // namespace dxmt"
         elif relative.endswith("d3d11.def"):
             anchor = "D3D11On12CreateDevice @24"
         else:
             raise SystemExit(f"unexpected OpenXR export target: {relative}")
+        payload = "\n".join(additions)
+        if revert:
+            if marker not in text:
+                continue
+            if not text.rstrip().endswith(payload):
+                raise SystemExit(f"refusing to revert {relative}: export block is not at EOF")
+            path.write_text(text.rstrip()[:-len(payload)].rstrip() + "\n")
+            changed.append(relative)
+            continue
+        if marker in text:
+            continue
         if not text.rstrip().endswith(anchor):
             raise SystemExit(f"refusing to patch {relative}: expected EOF anchor not found")
-        path.write_text(text.rstrip() + "\n" + "\n".join(additions) + "\n")
+        path.write_text(text.rstrip() + "\n" + payload + "\n")
         changed.append(relative)
     if not changed:
-        print("DXMT OpenXR exports already present")
+        print("DXMT OpenXR exports already in requested state")
     else:
-        print("Applied DXMT OpenXR exports: " + ", ".join(changed))
+        action = "Reverted" if revert else "Applied"
+        print(action + " DXMT OpenXR exports: " + ", ".join(changed))
 
 
 if __name__ == "__main__":
