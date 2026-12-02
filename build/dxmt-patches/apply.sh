@@ -39,12 +39,9 @@ for p in "${patches[@]}"; do
     elif git -C "$S" apply --recount --ignore-space-change --ignore-whitespace --check "$p" 2>/dev/null; then
         git -C "$S" apply --recount --ignore-space-change --ignore-whitespace "$p"
         echo "dxmt-patches: applied $(basename "$p") with whitespace-tolerant Git fallback"
-    elif command -v patch >/dev/null 2>&1 && patch --directory="$S" --strip=1 --ignore-whitespace --fuzz=3 --dry-run --silent < "$p"; then
-        # The pinned DXMT source has drifted in whitespace around the end-of-file
-        # anchors. Permit bounded context fuzz only after the exact patch check
-        # fails; patch still validates the hunk location before changing files.
-        patch --directory="$S" --strip=1 --ignore-whitespace --fuzz=3 --silent < "$p"
-        echo "dxmt-patches: applied $(basename "$p") with bounded-context fallback"
+    elif [ "$(basename "$p")" = "0002-openxr-metal-texture-export.patch" ]; then
+        python3 "$R/build/dxmt-patches/apply-openxr-export.py" "$S" "$p"
+        echo "dxmt-patches: applied $(basename "$p") with verified EOF anchors"
     else
         echo "dxmt-patches: $(basename "$p") does not apply on dxmt $(git -C "$S" rev-parse --short HEAD)" >&2
         git -C "$S" apply --verbose --check "$p" || true
