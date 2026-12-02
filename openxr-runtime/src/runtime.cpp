@@ -598,7 +598,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetInstanceProperties(
         return XR_ERROR_VALIDATION_FAILURE;
     properties->runtimeVersion = XR_MAKE_VERSION(1, 0, 34);
     std::strncpy(properties->runtimeName, "Madeira OpenXR Runtime", XR_MAX_RUNTIME_NAME_SIZE - 1);
-    properties->runtimeName[XR_MAX_RUNTIME_NAME_SIZE - 1] = '\\0';
+    properties->runtimeName[XR_MAX_RUNTIME_NAME_SIZE - 1] = '\0';
     return XR_SUCCESS;
 }
 
