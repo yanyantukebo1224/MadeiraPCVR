@@ -2,7 +2,7 @@ name: Build IPA
 
 on:
   push:
-    branches: [main, 'codex/pr-build-*']
+    branches: [main, 'codex/pr-build-*', 'feature/native-iphone-pcvr']
   pull_request:
   workflow_dispatch:
 
@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ipa-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Push and pull_request events for the same head branch share one runner slot.
+  group: ipa-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 # A complete IPA cache is scoped by the checked-out tree and build environment.
@@ -38,6 +39,14 @@ jobs:
           python3 tests/host/check-runtime-components.py
       - name: Check touch control layouts and editor
         run: python3 tests/host/check-control-presets.py
+      - name: Check native iPhone VR runtime wiring
+        run: python3 tests/host/check-vr-runtime-integration.py
+      - name: Check native stereo VR diagnostic wiring
+        run: python3 tests/host/check-vr-stereo-integration.py
+      - name: Check independent OpenXR runtime bootstrap
+        run: python3 tests/host/check-openxr-runtime-bootstrap.py
+      - name: Check native OpenXR Metal compositor bridge
+        run: python3 tests/host/check-openxr-metal-compositor.py
       - name: Check Steam connection recovery
         if: hashFiles('tests/host/check-steam-cm-transport.py') != ''
         run: python3 tests/host/check-steam-cm-transport.py
@@ -51,6 +60,18 @@ jobs:
           key: ${{ steps.key.outputs.ipa }}
           path: dist/Madeira.ipa
           lookup-only: true
+
+  dxmt-openxr-patch-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the pinned DXMT source
+        run: git submodule update --init --depth 1 dxmt
+      - name: Apply and validate the native OpenXR Metal bridge patch
+        run: |
+          bash build/dxmt-patches/apply.sh
+          git -C dxmt diff --check
+          git -C dxmt diff --stat
 
   reuse:
     needs: plan
@@ -179,7 +200,7 @@ jobs:
       - id: cache
         uses: actions/cache@v4
         with:
-          key: plan19-${{ steps.sdk.outputs.key }}-${{ steps.key.outputs.key }}
+          key: plan19-${{ steps.sdk.outputs.key }}-${{ steps.key.outputs.key }}-v3
           path: app/Madeira/i386-windows
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache@v4
@@ -219,7 +240,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [dock, windows, moltenvk, zink, mesa-d3d12, vulkan-pe, kosmickrisp]
+        component: [dock, windows, openxr-runtime, moltenvk, zink, mesa-d3d12, vulkan-pe, kosmickrisp]
     env:
       MADEIRA_PLANNED_SDK: ${{ needs.plan.outputs.sdk }}
       MADEIRA_RUNTIME_SDK: ${{ needs.plan.outputs.sdk }}
@@ -230,11 +251,30 @@ jobs:
         run: bash tools/build/ci-input-key.sh
       - id: key
         run: python3 tools/build/runtime-components.py key '${{ matrix.component }}' >> "$GITHUB_OUTPUT"
+      - name: Prepare Windows submodules before restoring build cache
+        if: matrix.component == 'windows'
+        run: git submodule update --init --recursive --depth 1 wine dxmt FEX
       - uses: actions/cache@v4
         with:
           key: ${{ steps.key.outputs.key }}
           path: .runtime-cache/${{ matrix.component }}
-      - if: contains(fromJSON('["dock","windows","mesa-d3d12","vulkan-pe"]'), matrix.component)
+      - name: Cache OpenXR CMake build tree
+        if: matrix.component == 'openxr-runtime'
+        uses: actions/cache@v4
+        with:
+          key: ${{ steps.key.outputs.key }}-cmake-v1
+          path: build/openxr-runtime-arm64ec
+      - name: Cache Windows Wine and DXMT build trees
+        if: matrix.component == 'windows'
+        uses: actions/cache@v4
+        with:
+          key: ${{ steps.key.outputs.key }}-intermediates-v1
+          path: |
+            wine/build-macos
+            wine/build-arm64ec
+            dxmt/build-arm64ec
+            dxmt/build-aarch64
+      - if: contains(fromJSON('["dock","windows","openxr-runtime","mesa-d3d12","vulkan-pe"]'), matrix.component)
         uses: actions/cache@v4
         with:
           key: mingw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/build/setup-llvm-mingw.sh') }}
@@ -291,7 +331,7 @@ jobs:
       - id: cache-i386
         uses: actions/cache/restore@v4
         with:
-          key: plan19-${{ steps.sdk.outputs.key }}-${{ needs.i386.outputs.key }}
+          key: plan19-${{ steps.sdk.outputs.key }}-${{ needs.i386.outputs.key }}-v3
           path: app/Madeira/i386-windows
       # These artifacts belong to this workflow run and the planned SDK.
       - name: Recover LLVM outputs from this run
@@ -407,3 +447,35 @@ jobs:
           if-no-files-found: error
           overwrite: true
           compression-level: 0
+
+  openxr-d3d11-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure OpenXR D3D11 runtime
+        run: cmake -S openxr-runtime -B build/openxr-d3d11 -DBUILD_TESTING=ON
+      - name: Build OpenXR D3D11 runtime and adapter smoke test
+        run: cmake --build build/openxr-d3d11 --config Release --parallel 2
+      - name: Run OpenXR D3D11 swapchain smoke test
+        run: ctest --test-dir build/openxr-d3d11 -C Release --output-on-failure
+      - name: Build x64 OpenXR game probe
+        run: cmake --build build/openxr-d3d11 --config Release --target MadeiraOpenXRProbe --parallel 2
+      - name: Verify x64 OpenXR game probe
+        run: if (!(Test-Path "build/openxr-d3d11/Release/MadeiraOpenXRProbe.exe")) { throw "CMake did not produce MadeiraOpenXRProbe.exe" }
+      - name: Upload standalone OpenXR probe
+        uses: actions/upload-artifact@v4
+        with:
+          name: MadeiraOpenXRProbe-x64
+          path: build/openxr-d3d11/Release/MadeiraOpenXRProbe.exe
+          if-no-files-found: error
+
+  openxr-runtime-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure independent OpenXR runtime
+        run: cmake -S openxr-runtime -B build/openxr-runtime -DBUILD_TESTING=ON
+      - name: Build independent OpenXR runtime
+        run: cmake --build build/openxr-runtime --parallel 2
+      - name: Run OpenXR runtime smoke test
+        run: ctest --test-dir build/openxr-runtime --output-on-failure

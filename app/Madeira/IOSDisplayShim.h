@@ -10,8 +10,11 @@
 #ifndef IOS_DISPLAY_SHIM_H
 #define IOS_DISPLAY_SHIM_H
 
+#include <stdint.h>
 #ifdef __OBJC__
+#import <Foundation/Foundation.h>
 #import <QuartzCore/CAMetalLayer.h>
+#import <Metal/Metal.h>
 // Register the CAMetalLayer that DXMT-rendered content should go into.
 // Must be called before the first D3D11 swapchain is created.
 void madeira_display_set_layer(CAMetalLayer *layer);
@@ -20,6 +23,11 @@ void madeira_display_set_layer(CAMetalLayer *layer);
 extern NSString * const MadeiraDisplayModeChangedNotification;
 // The CAMetalLayer an HWND's D3D or GL output goes to (unretained).
 CAMetalLayer *madeira_display_layer_for_hwnd(void *hwnd);
+
+// Returns a retained MTLTexture for a borrowed DXMT object handle from the
+// in-process OpenXR swapchain bridge. Returns nil for a null handle.
+id<MTLTexture> madeira_vr_copy_metal_texture(uint64_t handle) NS_RETURNS_RETAINED;
+id<MTLSharedEvent> madeira_vr_copy_metal_shared_event(uint64_t handle) NS_RETURNS_RETAINED;
 #endif
 
 // The guest's virtual-monitor size in guest pixels, for the front end's

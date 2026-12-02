@@ -1284,6 +1284,9 @@ struct ContentView: View {
         return false
     }
     @State private var devSheet: SettingsSheet?
+    @State private var showVRCompositor = false
+    @State private var openXRProbePending = false
+    @State private var pendingVRSteamLaunch: (() -> Void)?
     @StateObject private var logStore = LogStore.shared
     @StateObject private var jitCoordinator = JITCoordinator.shared
     @State private var jitStatus: JITStatus = .unknown
@@ -1325,7 +1328,10 @@ struct ContentView: View {
                         .navigationBarHidden(true)
                 } else if library.enabled {
                     LibraryView(play: launchLibraryEntry, enableJIT: enableJIT,
-                                startDock: { startDock($0, compactPool: $1) })
+                                startDock: { startDock($0, compactPool: $1) },
+                                startVRProbe: {
+                                    launchOpenXRProbe()
+                                })
                 } else {
                     developerBody
                 }
@@ -2171,6 +2177,12 @@ struct ContentView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(.blue)
 
+                Button("OpenXR D3D11 stereo probe") {
+                    launchOpenXRProbe()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.cyan)
+
                 Button("Clear Log") {
                     logStore.clear()
                 }
@@ -2186,6 +2198,17 @@ struct ContentView: View {
                 .tint(.indigo)
             }
             .padding()
+            .fullScreenCover(isPresented: $showVRCompositor) {
+                VRTestScreen(onReady: {
+                    if openXRProbePending {
+                        openXRProbePending = false
+                        runWineFullSequence(beforeWineProcess: { installOpenXRProbeIntoPrefix() })
+                    } else if let launch = pendingVRSteamLaunch {
+                        pendingVRSteamLaunch = nil
+                        launch()
+                    }
+                })
+            }
         }
         .alert("Restart Madeira", isPresented: $showFrontendRestart) {
             Button("OK", role: .cancel) {}
@@ -2213,6 +2236,54 @@ struct ContentView: View {
         // requires a signature change. For this iteration we rely on the
         // build's WineProcessBridge.m pointing at triangle.exe.
         runWineFullSequence()
+    }
+
+    private func launchOpenXRProbe() {
+        // The bundled probe is a Wine process too: enable JIT first and resume
+        // this exact launch only after the debugger is attached and ready.
+        guard jitReadyForLaunch(inLibrary: true, then: { self.launchOpenXRProbe() }) else { return }
+        guard wine_process_is_running() == 0, wineserver_is_running() == 0 else {
+            logStore.log("OpenXR probe cannot start while another Wine process is running.", level: .error)
+            return
+        }
+        let source = Bundle.main.bundleURL
+            .appendingPathComponent("arm64ec-windows")
+            .appendingPathComponent("MadeiraOpenXRProbe.exe")
+        guard FileManager.default.fileExists(atPath: source.path) else {
+            logStore.log("OpenXR probe executable is missing from the app bundle: \(source.path)", level: .error)
+            return
+        }
+        setenv("MADEIRA_EXE", "C:\\windows\\system32\\MadeiraOpenXRProbe.exe", 1)
+        unsetenv("MADEIRA_ARGS")
+        unsetenv("MADEIRA_DESKTOP")
+        logStore.log("Opening the native compositor before launching the local OpenXR probe.", level: .success)
+        openXRProbePending = true
+        showVRCompositor = true
+    }
+
+    private func installOpenXRProbeIntoPrefix() -> Bool {
+        let source = Bundle.main.bundleURL
+            .appendingPathComponent("arm64ec-windows")
+            .appendingPathComponent("MadeiraOpenXRProbe.exe")
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let prefix = documents.appendingPathComponent("wine", isDirectory: true)
+        let system32 = prefix
+            .appendingPathComponent("drive_c", isDirectory: true)
+            .appendingPathComponent("windows", isDirectory: true)
+            .appendingPathComponent("system32", isDirectory: true)
+        let destination = system32.appendingPathComponent("MadeiraOpenXRProbe.exe")
+        do {
+            try FileManager.default.createDirectory(at: system32, withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: destination.path) {
+                try FileManager.default.removeItem(at: destination)
+            }
+            try FileManager.default.copyItem(at: source, to: destination)
+            logStore.log("Installed OpenXR probe after Wine prefix seeding.", level: .success)
+            return true
+        } catch {
+            logStore.log("Could not install the OpenXR probe into the Wine prefix: \(error.localizedDescription)", level: .error)
+            return false
+        }
     }
 
     private var logConsole: some View {
@@ -2581,7 +2652,11 @@ struct ContentView: View {
             // madeira-bcd: the game's own options (AVX, NVIDIA, Wine's C++ runtime, its
             // config file) -- this path never reached BCDLaunch, so a Steam game ran without them.
             BCDLaunch.applyLibrary(entry)
-            startDock(game, compactPool: MadeiraDockModel.shared.compactPool, profile: entry)
+            if UserDefaults.standard.bool(forKey: "madeiraVRSteamLaunch") {
+                startVRSteamDock(game, compactPool: MadeiraDockModel.shared.compactPool, profile: entry)
+            } else {
+                startDock(game, compactPool: MadeiraDockModel.shared.compactPool, profile: entry)
+            }
             return
         }
         if let appID = entry.steamAppID {
@@ -2733,7 +2808,10 @@ struct ContentView: View {
     /// Debugger stays attached during PE loading so mprotect_exec can use BRK
     /// to prepare code pages. Detach happens after Wine finishes + recovery.
     /// `profile` is a library entry whose launch profile applies to this run.
-    private func runWineFullSequence(profile: LibraryEntry? = nil) {
+    private func runWineFullSequence(
+        profile: LibraryEntry? = nil,
+        beforeWineProcess: (() -> Bool)? = nil
+    ) {
         guard jit_check_debugged() else {
             logStore.log("JIT not enabled. Press 'Enable JIT' first.", level: .error)
             if profile != nil { LibraryModel.shared.launchFailed() }
@@ -3405,6 +3483,20 @@ struct ContentView: View {
             } else {
                 Thread.sleep(forTimeInterval: 2.0)
             }
+            if let beforeWineProcess, !beforeWineProcess() {
+                logStore.log("Wine launch cancelled before process start.", level: .error)
+                SteamOwnedLibrary.shared.sessionChanged(active: false)
+                GOGLibrary.shared.sessionChanged(active: false)
+                ItchLibrary.shared.sessionChanged(active: false)
+                EpicLibrary.shared.sessionChanged(active: false)
+                EALibrary.shared.sessionChanged(active: false)
+                DispatchQueue.main.async {
+                    ws_log_quiet = 0
+                    logStore.uiPaused = false
+                    heartbeat.invalidate()
+                }
+                return
+            }
             winios_phase("wine-start")
             self.startWineProcess()
 
@@ -3502,6 +3594,30 @@ struct ContentView: View {
     /// show in the library, and the session gets the full-screen game view.
     /// `profile` is a Steam game's library entry (its Game details page): the
     /// session then takes that entry's display, performance and on-screen settings.
+    /// Starts a Steam OpenXR title with the native SBS compositor already visible.
+    /// Steam's own client still validates the account/licence and starts the App ID;
+    /// this only prepares Madeira's active OpenXR runtime and tracking bridge.
+    private func startVRSteamDock(_ game: DockGame, compactPool: Bool, profile: LibraryEntry?) {
+        // Do not enter the VR compositor and then fail at the Wine boundary because
+        // JIT is still off. Resume this launch only after JIT is confirmed ready.
+        guard jitReadyForLaunch(inLibrary: library.enabled, entry: profile?.id,
+                                then: { self.startVRSteamDock(game, compactPool: compactPool, profile: profile) }) else { return }
+        guard wine_process_is_running() == 0, wineserver_is_running() == 0 else {
+            library.error = "VR起動する前に、実行中のゲームを終了してください。"
+            return
+        }
+        guard VRRuntimeSession.shared.start(), VRTrackingFileBridge.shared.prepare() else {
+            library.error = "ARKit追跡またはVRブリッジを開始できませんでした。"
+            return
+        }
+        setenv("MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW", "1", 1)
+        LogStore.shared.log("[steam-vr] preparing local OpenXR compositor for Steam AppID \(game.id)")
+        pendingVRSteamLaunch = {
+            self.startDock(game, compactPool: compactPool, profile: profile)
+        }
+        showVRCompositor = true
+    }
+
     private func startDock(_ game: DockGame, compactPool: Bool, profile: LibraryEntry? = nil) {
         let inLibrary = library.enabled
         guard jitReadyForLaunch(inLibrary: inLibrary, entry: profile?.id,

@@ -19,6 +19,10 @@ patches=("$R"/build/dxmt-patches/*.patch)
 if [ "${1:-}" = --revert ]; then
     for ((i = ${#patches[@]} - 1; i >= 0; i--)); do
         p="${patches[$i]}"
+        if [ "$(basename "$p")" = "0002-openxr-metal-texture-export.patch" ]; then
+            python3 "$R/build/dxmt-patches/apply-openxr-export.py" "$S" "$p" --revert
+            continue
+        fi
         if git -C "$S" apply --reverse --check "$p" 2>/dev/null; then
             git -C "$S" apply --reverse "$p"
             echo "dxmt-patches: reverted $(basename "$p")"
@@ -32,8 +36,15 @@ for p in "${patches[@]}"; do
     elif git -C "$S" apply --check "$p" 2>/dev/null; then
         git -C "$S" apply "$p"
         echo "dxmt-patches: applied $(basename "$p")"
+    elif git -C "$S" apply --recount --ignore-space-change --ignore-whitespace --check "$p" 2>/dev/null; then
+        git -C "$S" apply --recount --ignore-space-change --ignore-whitespace "$p"
+        echo "dxmt-patches: applied $(basename "$p") with whitespace-tolerant Git fallback"
+    elif [ "$(basename "$p")" = "0002-openxr-metal-texture-export.patch" ]; then
+        python3 "$R/build/dxmt-patches/apply-openxr-export.py" "$S" "$p"
+        echo "dxmt-patches: applied $(basename "$p") with verified EOF anchors"
     else
         echo "dxmt-patches: $(basename "$p") does not apply on dxmt $(git -C "$S" rev-parse --short HEAD)" >&2
+        git -C "$S" apply --verbose --check "$p" || true
         exit 1
     fi
 done

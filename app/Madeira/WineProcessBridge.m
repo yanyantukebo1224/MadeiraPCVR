@@ -653,6 +653,78 @@ static void madeira_japanese_prefix(NSString *prefix)
  * ActivatableClassId (Thumper aborts on RoGetActivationFactory for
  * Windows.Gaming.Input.Gamepad), and no Fonts keys (the #61/#70 dwrite fix).
  */
+
+
+static void madeira_ensure_dosdevice_link(NSString *dosdevices, NSString *driveName,
+                                          NSString *destination)
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *link = [dosdevices stringByAppendingPathComponent:driveName];
+    NSString *existing = [fm destinationOfSymbolicLinkAtPath:link error:nil];
+    if (existing) {
+        if (![existing isEqualToString:destination])
+            LOG("Preserving existing Wine drive %{public}s mapping", driveName.UTF8String);
+        return;
+    }
+    if ([fm fileExistsAtPath:link]) {
+        LOG("Preserving non-symlink Wine drive %{public}s", driveName.UTF8String);
+        return;
+    }
+    if (![fm createSymbolicLinkAtPath:link withDestinationPath:destination error:nil])
+        LOG("Could not create Wine drive %{public}s -> %{public}s", driveName.UTF8String,
+            destination.UTF8String);
+}
+
+/* Register the app-bundled OpenXR runtime in this Wine prefix before wineserver
+ * loads system.reg. The manifest and DLL live together in arm64ec-windows;
+ * the guest reaches the app bundle through the dedicated Wine M: mapping. */
+static void madeira_register_openxr_runtime(NSString *prefix)
+{
+    NSString *manifest = [[NSBundle mainBundle] pathForResource:@"MadeiraOpenXRRuntime"
+                                                         ofType:@"json"
+                                                    inDirectory:@"arm64ec-windows"];
+    if (!manifest) {
+        LOG("OpenXR runtime manifest is not bundled; skipping runtime registration");
+        return;
+    }
+    NSString *dll = [[manifest stringByDeletingLastPathComponent]
+                     stringByAppendingPathComponent:@"MadeiraOpenXRRuntime.dll"];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:dll]) {
+        LOG("OpenXR runtime DLL is missing beside manifest; skipping registration");
+        return;
+    }
+
+    NSString *registryPath = [prefix stringByAppendingPathComponent:@"system.reg"];
+    NSString *contents = [NSString stringWithContentsOfFile:registryPath
+                                                    encoding:NSUTF8StringEncoding
+                                                       error:nil];
+    if (!contents) {
+        LOG("OpenXR runtime registration could not read system.reg");
+        return;
+    }
+
+    NSString *section = @"[Software\\Khronos\\OpenXR\\1]";
+    NSString *guestPath = @"M:\\arm64ec-windows\\MadeiraOpenXRRuntime.json";
+    NSString *escapedPath = [guestPath stringByReplacingOccurrencesOfString:@"\\"
+                                                                   withString:@"\\\\"];
+    NSString *valueLine = [NSString stringWithFormat:@"\"ActiveRuntime\"=\"%@\"", escapedPath];
+
+    if ([contents containsString:valueLine]) {
+        LOG("OpenXR runtime registry entry is already current");
+        return;
+    }
+    /* Wine's system.reg uses #arch markers for the 32/64-bit registry views.
+     * The OpenXR loader used by the ARM64EC guest reads the 64-bit HKLM view. */
+    NSString *entry = [NSString stringWithFormat:@"\n#arch=win64\n%@\n%@\n", section, valueLine];
+    NSString *updated = [contents stringByAppendingString:entry];
+    if (![updated writeToFile:registryPath atomically:YES
+                     encoding:NSUTF8StringEncoding error:nil]) {
+        LOG("OpenXR runtime registration failed to update system.reg");
+        return;
+    }
+    LOG("Registered local OpenXR runtime: %{public}s", guestPath.UTF8String);
+}
+
 void madeira_seed_prefix_if_needed(const char *prefix_path) {
     @autoreleasepool {
         if (!prefix_path) return;
@@ -683,10 +755,19 @@ void madeira_seed_prefix_if_needed(const char *prefix_path) {
         NSString *cLink = [dosdev stringByAppendingPathComponent:@"c:"];
         [fm removeItemAtPath:cLink error:nil];
         [fm createSymbolicLinkAtPath:cLink withDestinationPath:@"../drive_c" error:nil];
+        /* Dedicated, sandbox-scoped drive mappings for the app runtime and
+         * tracking file. Avoid Wine's broad Z: -> filesystem-root mapping. */
+        madeira_ensure_dosdevice_link(dosdev, @"m:", [[NSBundle mainBundle] bundlePath]);
+        const char *trackingDirectory = getenv("MADEIRA_VR_TRACKING_DIR");
+        if (trackingDirectory && *trackingDirectory) {
+            madeira_ensure_dosdevice_link(
+                dosdev, @"v:", [NSString stringWithUTF8String:trackingDirectory]);
+        }
 
         /* ml666: repair the usersmadeira escaping damage BEFORE anything reads
          * the registry, then the (now scoped) ml581 legacy cleanup. */
         madeira_repair_profile( prefix );
+        madeira_register_openxr_runtime( prefix );
         /* ml581: see madeira_undo_appdata_skeleton() above. */
         madeira_undo_appdata_skeleton( prefix );
         madeira_ensure_locallow( prefix );

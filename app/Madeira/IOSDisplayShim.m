@@ -47,6 +47,23 @@ struct macdrv_functions_t {
 static CAMetalLayer *g_layer = nil;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 
+// DXMT exposes its in-process Objective-C MTLTexture object handle to the
+// OpenXR runtime. The D3D11 swapchain keeps the borrowed handle alive until
+// the native compositor has taken this strong reference.
+id<MTLSharedEvent> madeira_vr_copy_metal_shared_event(uint64_t handle) {
+    if (!handle) return nil;
+    id<MTLSharedEvent> event = (__bridge id<MTLSharedEvent>)(void *)(uintptr_t)handle;
+    if (![event respondsToSelector:@selector(signaledValue)]) return nil;
+    return (__bridge id<MTLSharedEvent>)CFRetain((__bridge CFTypeRef)event);
+}
+
+id<MTLTexture> madeira_vr_copy_metal_texture(uint64_t handle) {
+    if (!handle) return nil;
+    id<MTLTexture> texture = (__bridge id<MTLTexture>)(void *)(uintptr_t)handle;
+    if (![texture respondsToSelector:@selector(pixelFormat)]) return nil;
+    return (__bridge id<MTLTexture>)CFRetain((__bridge CFTypeRef)texture);
+}
+
 void madeira_display_set_layer(CAMetalLayer *layer) {
     pthread_mutex_lock(&g_lock);
     g_layer = layer;

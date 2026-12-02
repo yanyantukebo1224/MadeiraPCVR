@@ -1,9 +1,46 @@
 import Foundation
 import SwiftUI
+import UIKit
+
+@MainActor
+final class MadeiraApplicationDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        VRInterfaceOrientationLock.isLocked ? .landscape : .allButUpsideDown
+    }
+}
+
+@MainActor
+enum VRInterfaceOrientationLock {
+    static private(set) var isLocked = false
+
+    static func setLocked(_ locked: Bool) {
+        isLocked = locked
+        guard #available(iOS 16.0, *) else { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for scene in scenes {
+            scene.requestGeometryUpdate(
+                .iOS(interfaceOrientations: locked ? .landscape : .allButUpsideDown)
+            ) { error in
+                NSLog("[VR orientation] geometry update failed: %@", error.localizedDescription)
+            }
+            scene.windows.first(where: \.isKeyWindow)?.rootViewController?
+                .setNeedsUpdateOfSupportedInterfaceOrientations()
+        }
+    }
+}
 
 @main
 struct MadeiraApp: App {
+    @UIApplicationDelegateAdaptor(MadeiraApplicationDelegate.self) private var appDelegate
+    @State private var showVRTest = false
+
     init() {
+        // Prepare the local OpenXR tracking file before Wine/wineserver starts;
+        // the guest runtime inherits MADEIRA_VR_TRACKING_FILE from this process.
+        _ = VRTrackingFileBridge.shared.prepare()
         // Opt-in iPhone pointer experiments (PhonePointer.m): before any scene exists.
         madeira_phone_pointer_setup()
         // madeira-bcd: the Metal Performance HUD's performance insights (the
@@ -46,8 +83,15 @@ struct MadeiraApp: App {
                 // else a shared game setup (a .madeirasetup file or madeira://setup?d=..., GameSetupShare.swift),
                 // else madeira://play?exe=... (Home Screen shortcuts, SavesAndShortcuts.swift).
                 .onOpenURL { url in
+                    if url.host == "vr-test" || url.path == "/vr-test" {
+                        showVRTest = true
+                        return
+                    }
                     if JITNetworkShortcut.shared.handle(url) || GameSetupInbox.shared.handle(url) { return }
                     ShortcutRouter.shared.handle(url)
+                }
+                .sheet(isPresented: $showVRTest) {
+                    VRTestScreen()
                 }
         }
     }
