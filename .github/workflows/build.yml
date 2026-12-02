@@ -331,7 +331,7 @@ jobs:
       - id: cache-i386
         uses: actions/cache/restore@v4
         with:
-          key: plan19-${{ steps.sdk.outputs.key }}-${{ needs.i386.outputs.key }}
+          key: plan19-${{ steps.sdk.outputs.key }}-${{ needs.i386.outputs.key }}-v3
           path: app/Madeira/i386-windows
       # These artifacts belong to this workflow run and the planned SDK.
       - name: Recover LLVM outputs from this run
