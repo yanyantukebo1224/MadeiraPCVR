@@ -1,5 +1,50 @@
 import SwiftUI
 import UIKit
+import QuartzCore
+
+/// Captures a three-finger tap without cancelling normal SwiftUI button touches.
+private final class ThreeFingerTapCaptureView: UIView, UIGestureRecognizerDelegate {
+    var onTripleTap: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleTripleTap))
+        recognizer.numberOfTouchesRequired = 3
+        recognizer.numberOfTapsRequired = 1
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = self
+        addGestureRecognizer(recognizer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { true }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool { true }
+
+    @objc private func handleTripleTap() { onTripleTap?() }
+}
+
+private struct ThreeFingerTapOverlay: UIViewRepresentable {
+    let onTripleTap: () -> Void
+
+    func makeUIView(context: Context) -> ThreeFingerTapCaptureView {
+        let view = ThreeFingerTapCaptureView(frame: .zero)
+        view.onTripleTap = onTripleTap
+        return view
+    }
+
+    func updateUIView(_ view: ThreeFingerTapCaptureView, context: Context) {
+        view.onTripleTap = onTripleTap
+    }
+}
 
 private struct VRStereoSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> VRDiagnosticMetalView {
@@ -24,6 +69,7 @@ struct VRTestScreen: View {
     @State private var wineSessionActive = false
     @State private var didSignalReady = false
     @State private var trackingStartupTimedOut = false
+    @State private var showDiagnostics = false
     @AppStorage("madeiraVRSteamLaunch") private var launchSteamInVR = false
 
     private func latestProbeLogLine() -> String? {
@@ -65,6 +111,11 @@ struct VRTestScreen: View {
             VRStereoSurface()
                 .ignoresSafeArea()
 
+            ThreeFingerTapOverlay {
+                showDiagnostics.toggle()
+            }
+            .ignoresSafeArea()
+
             VStack(spacing: 12) {
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                     let running = wine_process_is_running() != 0
@@ -92,6 +143,15 @@ struct VRTestScreen: View {
                             }
 
                             Toggle("SteamのOpenXRゲームをVR起動", isOn: $launchSteamInVR)
+
+                            Button {
+                                showDiagnostics.toggle()
+                            } label: {
+                                Label(
+                                    showDiagnostics ? "診断情報を隠す" : "診断情報を表示",
+                                    systemImage: "waveform.path.ecg"
+                                )
+                            }
 
                             Button {
                                 VRRuntimeSession.shared.recenter()
@@ -126,9 +186,13 @@ struct VRTestScreen: View {
 
                 Spacer()
 
-                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                if showDiagnostics {
+                    TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                     let running = wine_process_is_running() != 0
                     let probeLine = latestProbeLogLine()
+                    let frameAge = VRRuntimeSession.shared.snapshot().map {
+                        max(0, CACurrentMediaTime() - $0.tracking.timestamp)
+                    }
                     VStack(spacing: 4) {
                         Text(VRRuntimeSession.shared.isTrackingAvailable ? "ARKit 6DoF: TRACKING" : "ARKit 6DoF: WAITING")
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
@@ -159,6 +223,7 @@ struct VRTestScreen: View {
                     .foregroundStyle(.white.opacity(0.9))
                     .padding(10)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    }
                 }
             }
             .padding()
