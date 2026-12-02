@@ -1330,8 +1330,7 @@ struct ContentView: View {
                     LibraryView(play: launchLibraryEntry, enableJIT: enableJIT,
                                 startDock: { startDock($0, compactPool: $1) },
                                 startVRProbe: {
-                                    openXRProbePending = true
-                                    showVRCompositor = true
+                                    launchOpenXRProbe()
                                 })
                 } else {
                     developerBody
@@ -2199,7 +2198,7 @@ struct ContentView: View {
                 .tint(.indigo)
             }
             .padding()
-            .sheet(isPresented: $showVRCompositor) {
+            .fullScreenCover(isPresented: $showVRCompositor) {
                 VRTestScreen(onReady: {
                     if openXRProbePending {
                         openXRProbePending = false
@@ -2240,7 +2239,10 @@ struct ContentView: View {
     }
 
     private func launchOpenXRProbe() {
-        guard wine_process_is_running() == 0 else {
+        // The bundled probe is a Wine process too: enable JIT first and resume
+        // this exact launch only after the debugger is attached and ready.
+        guard jitReadyForLaunch(inLibrary: true, then: { self.launchOpenXRProbe() }) else { return }
+        guard wine_process_is_running() == 0, wineserver_is_running() == 0 else {
             logStore.log("OpenXR probe cannot start while another Wine process is running.", level: .error)
             return
         }
@@ -3596,6 +3598,10 @@ struct ContentView: View {
     /// Steam's own client still validates the account/licence and starts the App ID;
     /// this only prepares Madeira's active OpenXR runtime and tracking bridge.
     private func startVRSteamDock(_ game: DockGame, compactPool: Bool, profile: LibraryEntry?) {
+        // Do not enter the VR compositor and then fail at the Wine boundary because
+        // JIT is still off. Resume this launch only after JIT is confirmed ready.
+        guard jitReadyForLaunch(inLibrary: library.enabled, entry: profile?.id,
+                                then: { self.startVRSteamDock(game, compactPool: compactPool, profile: profile) }) else { return }
         guard wine_process_is_running() == 0, wineserver_is_running() == 0 else {
             library.error = "VR起動する前に、実行中のゲームを終了してください。"
             return
