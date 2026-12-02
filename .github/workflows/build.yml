@@ -224,15 +224,6 @@ jobs:
           xcodebuild -downloadComponent MetalToolchain
           tools/build/build-shader-headers.sh
           build/wine-i386/build.sh
-      - name: Save i386 compiler trees
-        if: always() && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          key: plan19-${{ steps.sdk.outputs.key }}-${{ steps.key.outputs.key }}-v2
-          path: |
-            app/Madeira/i386-windows
-            wine/build-i386
-            dxmt/build-pe-i386
       - if: failure()
         run: tail -150 wine/build-i386/madeira-i386-build.log || true
       - name: Retain i386 outputs for this run
