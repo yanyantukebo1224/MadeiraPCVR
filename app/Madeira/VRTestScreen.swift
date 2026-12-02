@@ -22,6 +22,8 @@ struct VRTestScreen: View {
     var onLaunchProbe: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var wineSessionActive = false
+    @State private var didSignalReady = false
+    @State private var trackingStartupTimedOut = false
     @AppStorage("madeiraVRSteamLaunch") private var launchSteamInVR = false
 
     private func latestProbeLogLine() -> String? {
@@ -36,6 +38,25 @@ struct VRTestScreen: View {
             return nil
         }
         return contents.split(whereSeparator: \.isNewline).last.map(String.init)
+    }
+
+    private func waitForTracking(_ attemptsRemaining: Int = 80) {
+        guard !didSignalReady else { return }
+        if VRRuntimeSession.shared.snapshot() != nil {
+            didSignalReady = true
+            // Let the full-screen presentation and landscape geometry settle before
+            // the Wine/JIT launch sequence starts touching the shared Metal surface.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                wineSessionActive = onReady != nil
+                onReady?()
+            }
+        } else if attemptsRemaining > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                waitForTracking(attemptsRemaining - 1)
+            }
+        } else {
+            trackingStartupTimedOut = true
+        }
     }
 
     var body: some View {
@@ -113,6 +134,11 @@ struct VRTestScreen: View {
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                         Text("コントローラー: \(VRRuntimeSession.shared.connectedControllerCount)台 / Tracking: \(VRRuntimeSession.shared.isRunning ? "ON" : "OFF")")
                             .font(.system(size: 10, design: .monospaced))
+                        if trackingStartupTimedOut {
+                            Text("ARKit追跡の準備が完了しませんでした。カメラ権限と周囲の明るさを確認してください。")
+                                .font(.system(size: 10, design: .monospaced))
+                                .lineLimit(3)
+                        }
                         if running {
                             Text("OpenXRゲーム実行中 — 表示画面を閉じないでください")
                                 .font(.system(size: 10, design: .monospaced))
@@ -141,12 +167,18 @@ struct VRTestScreen: View {
         .statusBarHidden()
         .interactiveDismissDisabled(wineSessionActive)
         .onAppear {
-            // VRStereoSurface.makeUIView starts ARKit and the 16 ms tracking
-            // publisher. Defer the optional launch callback one run-loop turn
-            // so the Metal display link is installed before Wine begins.
-            DispatchQueue.main.async {
-                if onReady != nil { wineSessionActive = true }
-                onReady?()
+            VRInterfaceOrientationLock.setLocked(true)
+            // VRStereoSurface.makeUIView starts ARKit and the Metal display link.
+            // Do not launch Wine merely because the SwiftUI sheet appeared: wait
+            // for a fresh, usable 6DoF sample from ARKit first.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                waitForTracking()
+            }
+        }
+        .onDisappear {
+            VRInterfaceOrientationLock.setLocked(false)
+            if wine_process_is_running() == 0 {
+                VRRuntimeSession.shared.stop()
             }
         }
     }
