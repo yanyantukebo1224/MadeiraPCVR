@@ -44,7 +44,7 @@ final class VRGameControllerInputProvider {
         var buttons: VRControllerButtons = []
         if profile.buttonA.isPressed { buttons.insert(.primary) }
         if profile.buttonB.isPressed { buttons.insert(.secondary) }
-        if profile.buttonMenu.isPressed || profile.buttonOptions.isPressed {
+        if profile.buttonMenu.isPressed || profile.buttonOptions?.isPressed == true {
             buttons.insert(.menu)
         }
 
