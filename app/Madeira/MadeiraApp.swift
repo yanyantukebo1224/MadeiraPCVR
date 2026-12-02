@@ -1,8 +1,40 @@
 import Foundation
 import SwiftUI
+import UIKit
+
+@MainActor
+final class MadeiraApplicationDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        VRInterfaceOrientationLock.isLocked ? .landscape : .allButUpsideDown
+    }
+}
+
+@MainActor
+enum VRInterfaceOrientationLock {
+    static private(set) var isLocked = false
+
+    static func setLocked(_ locked: Bool) {
+        isLocked = locked
+        guard #available(iOS 16.0, *) else { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for scene in scenes {
+            scene.requestGeometryUpdate(
+                .iOS(interfaceOrientations: locked ? .landscape : .allButUpsideDown)
+            ) { error in
+                NSLog("[VR orientation] geometry update failed: %@", error.localizedDescription)
+            }
+            scene.windows.first(where: \.isKeyWindow)?.rootViewController?
+                .setNeedsUpdateOfSupportedInterfaceOrientations()
+        }
+    }
+}
 
 @main
 struct MadeiraApp: App {
+    @UIApplicationDelegateAdaptor(MadeiraApplicationDelegate.self) private var appDelegate
     @State private var showVRTest = false
 
     init() {
