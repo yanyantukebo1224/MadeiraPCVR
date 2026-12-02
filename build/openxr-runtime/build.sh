@@ -28,7 +28,7 @@ cmake -S "$ROOT/openxr-runtime" -B "$BUILD" -G Ninja \
   -DCMAKE_CXX_COMPILER="$TC/arm64ec-w64-mingw32-clang++" \
   -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_TESTING=OFF \
-  -DCMAKE_CXX_FLAGS="-O2" \
+  -DCMAKE_CXX_FLAGS="-O2 -DWINAPI_PARTITION_SYSTEM=0" \
   -DCMAKE_SHARED_LINKER_FLAGS="-static -Wl,--no-insert-timestamp"
 # The SDK is added with EXCLUDE_FROM_ALL so ordinary runtime builds stay lean.
 # Explicitly request the loader target; otherwise CMake builds only our runtime
