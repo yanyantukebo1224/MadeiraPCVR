@@ -6,23 +6,35 @@ import QuartzCore
 private final class ThreeFingerTapCaptureView: UIView, UIGestureRecognizerDelegate {
     var onTripleTap: (() -> Void)?
 
+    private var tripleTapRecognizer: UITapGestureRecognizer!
+    private weak var attachedWindow: UIWindow?
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
         isOpaque = false
-        let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleTripleTap))
-        recognizer.numberOfTouchesRequired = 3
-        recognizer.numberOfTapsRequired = 1
-        recognizer.cancelsTouchesInView = false
-        recognizer.delegate = self
-        addGestureRecognizer(recognizer)
+        isUserInteractionEnabled = false
+        tripleTapRecognizer = UITapGestureRecognizer(target: self, action: #selector(handleTripleTap))
+        tripleTapRecognizer.numberOfTouchesRequired = 3
+        tripleTapRecognizer.numberOfTapsRequired = 1
+        tripleTapRecognizer.cancelsTouchesInView = false
+        tripleTapRecognizer.delegate = self
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { true }
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if attachedWindow !== window {
+            attachedWindow?.removeGestureRecognizer(tripleTapRecognizer)
+            attachedWindow = window
+            window?.addGestureRecognizer(tripleTapRecognizer)
+        }
+    }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { false }
 
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
