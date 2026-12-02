@@ -170,7 +170,9 @@ assert 'UserDefaults.standard.bool(forKey: "madeiraVRSteamLaunch")' in content_v
 assert 'MADEIRA_OPENXR_D3D11_SWAPCHAIN_PREVIEW", "1"' in content_view
 assert 'AppStorage("madeiraVRSteamLaunch")' in vr_screen
 assert "SteamのOpenXRゲームをVR起動" in vr_screen
-assert "DispatchQueue.main.async {" in vr_screen
+assert "DispatchQueue.main.asyncAfter(" in vr_screen
+assert "waitForTracking()" in vr_screen
+assert "trackingStartupTimedOut" in vr_screen
 assert "onReady?()" in vr_screen
 runtime_cmake = (ROOT / "openxr-runtime/CMakeLists.txt").read_text()
 assert "add_subdirectory" in runtime_cmake
