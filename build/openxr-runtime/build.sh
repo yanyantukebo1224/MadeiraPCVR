@@ -30,7 +30,10 @@ cmake -S "$ROOT/openxr-runtime" -B "$BUILD" -G Ninja \
   -DBUILD_TESTING=OFF \
   -DCMAKE_CXX_FLAGS="-O2" \
   -DCMAKE_SHARED_LINKER_FLAGS="-static -Wl,--no-insert-timestamp"
-cmake --build "$BUILD" --parallel "${JOBS:-8}"
+# The SDK is added with EXCLUDE_FROM_ALL so ordinary runtime builds stay lean.
+# Explicitly request the loader target; otherwise CMake builds only our runtime
+# DLL and the packaging check fails because openxr_loader.dll was never linked.
+cmake --build "$BUILD" --target MadeiraOpenXRRuntime openxr_loader --parallel "${JOBS:-8}"
 
 [[ -s "$BUILD/MadeiraOpenXRRuntime.dll" ]] || {
   echo "ERROR: OpenXR runtime DLL was not produced" >&2
